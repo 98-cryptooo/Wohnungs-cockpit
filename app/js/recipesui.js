@@ -48,9 +48,12 @@ export function renderCollection(body) {
     col.append(el('span', 'name', r.name), el('span', 'ev-when', meta));
     const edit = button('del', null, () => openOverlay('rec:' + r.id), 'Bearbeiten: ' + r.name, 'rc-edit-' + r.id);
     edit.append(icon('edit', 18));
-    row.append(star, col, edit,
+    // Aktionen in eigener Gruppe: auf schmalen Bildschirmen rutschen sie unter den Namen, statt ihn zusammenzudruecken
+    const actions = el('div', 'rc-actions');
+    actions.append(edit,
       button('btn-ghost', 'Einkaufen', () => shopRecipes([r]), 'Fehlende Zutaten einkaufen: ' + r.name, 'rebuy-' + r.id),
       button('btn-gold-s', 'Kochen', () => cookRecipe(r.id), 'Kochen: ' + r.name, 'cooks-' + r.id));
+    row.append(star, col, actions);
     return row;
   });
   if (!rows.length) rows.push(el('div', 'empty', data.recipes.length ? 'Kein Rezept in diesem Filter.' : 'Noch keine Rezepte. Oben eines anlegen oder per Link oder Screenshot holen.'));

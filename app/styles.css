@@ -47,7 +47,6 @@ h2, h3, p { margin: 0; }
   overflow-x: hidden;
   background: var(--bg);
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-  -webkit-overflow-scrolling: touch;
 }
 #stage {
   position: relative;
@@ -58,7 +57,7 @@ h2, h3, p { margin: 0; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .grow { flex: 1; min-width: 0; }
 .col { display: flex; flex-direction: column; min-width: 0; }
-.scroll { overflow-y: auto; min-height: 0; scrollbar-width: thin; scrollbar-color: #3A3E44 transparent; -webkit-overflow-scrolling: touch; }
+.scroll { overflow-y: auto; min-height: 0; scrollbar-width: thin; scrollbar-color: #3A3E44 transparent; }
 
 .h {
   font-size: 14px;
@@ -98,7 +97,7 @@ h2, h3, p { margin: 0; }
 .tile-clock { padding: 20px; justify-content: space-between; gap: 0; }
 .tile-shop { gap: 6px; }
 .tile-tasks, .tile-today { gap: 8px; }
-.tile-shop .shop-list, .tile-tasks .task-list, .tile-today .task-list { max-height: 60vh; }
+/* Telefon und Tablet hochkant: Listen wachsen mit, nur die Seite scrollt (keine Scrollbereiche in der scrollenden Seite) */
 
 /* Spalten-Stapel: nur im Querformat echte Spalten. Auf Telefon und Tablet hochkant fliessen die Kacheln im Raster. */
 .stack { display: contents; }
@@ -143,7 +142,6 @@ h2, h3, p { margin: 0; }
   /* Linke Spalte: Heute fuellt den Rest, auch wenn leer */
   .stack > .tile-today:has(> .empty:not([hidden])) { flex-grow: 1; }
   .stack > .tile.is-min, .stack > .tile.is-auto { flex: 0 0 auto; }
-  .tile-shop .shop-list, .tile-tasks .task-list, .tile-today .task-list { max-height: none; }
   /* Hinweise nur in der grossen Ansicht, im Raster kostet jede Zeile Platz */
   .stack .tile > .hint:not(.cal-note):not(.bus-note) { display: none; }
 }
@@ -516,12 +514,20 @@ h2, h3, p { margin: 0; }
 }
 .ov-head { display: flex; justify-content: space-between; align-items: center; }
 .ov-title { font-family: var(--font-display); font-size: 28px; font-weight: 500; }
-.ov-body { display: flex; flex-direction: column; }
+.ov-body { display: flex; flex-direction: column; overscroll-behavior: contain; } /* Wischen im Dialog bewegt nicht die Seite dahinter */
 .ov-row { display: flex; align-items: center; gap: 14px; border-bottom: 1px solid #26292E; padding: 14px 0; }
 .ov-row .ev-title { font-size: 18px; flex: 1; white-space: normal; }
 .ov-row .ev-when { font-size: 15px; text-align: right; max-width: 240px; }
-.ov-recipe { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #26292E; padding: 12px 0; }
+.ov-recipe { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border-bottom: 1px solid #26292E; padding: 12px 0; }
+/* Name und Angaben behalten mindestens 160px, sonst brechen die Aktionen in eine eigene Zeile um */
+.ov-recipe > .col { flex: 1 1 160px; }
 .ov-recipe .name { font-size: 18px; }
+.rc-actions { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+@media (max-width: 699px) {
+  /* Telefon: Aktionen als eigene Zeile unter dem Namen, buendig mit dem Text, Knoepfe teilen sich die Breite */
+  .rc-actions { flex: 1 1 100%; padding-left: 54px; }
+  .rc-actions > .btn-ghost, .rc-actions > .btn-gold-s { flex: 1 1 0; }
+}
 
 /* Kochmodus */
 .cook {
