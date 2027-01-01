@@ -2,7 +2,7 @@
 // Bei jeder Aenderung an der App die Version hochzaehlen, damit der Cache erneuert wird.
 // Der Origin wird mit anderen Apps geteilt: nur eigene Caches (Praefix cockpit-shell-) anfassen.
 const PREFIX = 'cockpit-shell-';
-const VERSION = PREFIX + 'v38';
+const VERSION = PREFIX + 'v39';
 const SHELL = [
   './',
   './index.html',
@@ -10,7 +10,6 @@ const SHELL = [
   './app.js',
   './js/state.js',
   './js/util.js',
-  './js/render.js',
   './js/calendar.js',
   './js/config.js',
   './js/live.js',
@@ -19,7 +18,6 @@ const SHELL = [
   './js/liveCore.js',
   './js/settings.js',
   './js/settingsui.js',
-  './js/transit.js',
   './js/weather.js',
   './js/cook.js',
   './js/core.js',
@@ -29,6 +27,18 @@ const SHELL = [
   './js/confirm.js',
   './js/night.js',
   './js/standby.js',
+  './js/commute.js',
+  './js/device.js',
+  './js/info.js',
+  './js/leave.js',
+  './js/light.js',
+  './js/nav.js',
+  './js/sheet.js',
+  './js/shopui.js',
+  './js/spring.js',
+  './js/tasksui.js',
+  './js/today.js',
+  './js/views.js',
   './js/wake.js',
   './js/tasks.js',
   './js/reminders.js',
@@ -66,7 +76,7 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return; // Netzwerkabfragen (Sync, Wetter, Bus) nie abfangen
+  if (url.origin !== self.location.origin) return; // Netzwerkabfragen (Sync, Wetter, Arbeitsweg) nie abfangen
   event.respondWith(
     caches.open(VERSION).then((c) => c.match(req, { ignoreSearch: true })).then((hit) => {
       if (hit) return hit;

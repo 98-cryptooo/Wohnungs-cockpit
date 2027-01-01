@@ -1,6 +1,7 @@
-// Dialog-Abschnitt "Ort und Bus": Suche nach Wetterort und Haltestelle, Linien, Richtungen, Fussweg.
+// Einstellungen auf dem Geraet: hell oder dunkel, Wetterort, Haltestelle, Fussweg, Arbeitsweg beider Personen.
 // Alles aus Suchergebnissen und Einstellungen wird mit textContent angezeigt.
-import { settings, parseLines, parseKeywords, clampWalk } from './settings.js';
+import { settings, clampWalk } from './settings.js';
+import { PEOPLE } from './commute.js';
 import { searchPlaces, searchStops, searchErrorText } from './places.js';
 import { askConfirm } from './confirm.js';
 import { el, button } from './util.js';
@@ -42,24 +43,56 @@ function wireSearch({ input, results, msg, search, labelOf, onPick }) {
   input.addEventListener('input', debounce(run, DEBOUNCE_MS));
 }
 
-function renderDirs() {
-  const t = settings.get().transit;
-  const rows = t.lines.map((line, i) => {
-    const label = el('label');
-    label.append(el('span', null, 'Richtung für Linie ' + line + ' (Stichwörter, leer = alle)'));
-    const input = el('input', 'set-input');
-    input.type = 'text';
-    input.value = (t.directions[line] || []).join(', ');
-    input.maxLength = 120;
-    input.dataset.line = line;
-    input.id = 'cfg-dir-' + i;
-    input.autocomplete = 'off';
-    input.autocapitalize = 'none';
-    input.spellcheck = false;
-    label.append(input);
-    return label;
+// Je Person: Ziel (Suche), Ankunft und Arbeitstage. Einmal gebaut, danach nur die Werte aufgefrischt.
+const WEEKDAYS = [[1, 'Mo'], [2, 'Di'], [3, 'Mi'], [4, 'Do'], [5, 'Fr'], [6, 'Sa'], [0, 'So']];
+const ways = [];
+function buildWay([id, name]) {
+  const box = el('section', 'set-way');
+  box.setAttribute('aria-label', 'Arbeitsweg ' + name);
+  const current = el('p');
+  const label = el('label', 'set-label', 'Arbeitsweg ' + name + ': Haltestelle am Ziel');
+  const input = el('input', 'field');
+  input.type = 'search';
+  input.id = 'cfg-to-' + id;
+  input.placeholder = 'Haltestelle suchen';
+  input.maxLength = 60;
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+  label.htmlFor = input.id;
+  const results = el('div', 'set-results');
+  const msg = el('p', 'muted');
+  msg.setAttribute('role', 'status');
+  const clear = button('link', 'Ziel entfernen', () => { settings.setCommute(id, { toId: '', toName: '' }); renderSettingsUi(false); }, 'Ziel von ' + name + ' entfernen');
+  const timeLabel = el('label', 'set-time');
+  const time = el('input', 'field small');
+  time.type = 'time';
+  timeLabel.append(el('span', null, 'Ankommen um'), time);
+  time.addEventListener('change', () => { settings.setCommute(id, { arrive: time.value }); renderSettingsUi(false); });
+  const days = el('div', 'set-days');
+  days.setAttribute('role', 'group');
+  days.setAttribute('aria-label', 'Arbeitstage ' + name);
+  WEEKDAYS.forEach(([d, text]) => {
+    const b = button('pill', text, () => {
+      const cur = settings.get().commute[id].days;
+      settings.setCommute(id, { days: cur.includes(d) ? cur.filter((x) => x !== d) : cur.concat(d) });
+      renderSettingsUi(false);
+    });
+    b.dataset.day = d;
+    days.append(b);
   });
-  $('cfg-dirs').replaceChildren(...rows);
+  wireSearch({ input, results, msg, search: searchStops, labelOf: (p) => p.name, onPick: (p) => settings.setCommute(id, { toId: p.id, toName: p.name }) });
+  const missing = el('p', 'muted');
+  box.append(label, current, input, results, msg, clear, timeLabel, days, missing);
+  ways.push((c, full) => {
+    // Sagt, was noch fehlt, bevor morgens eine Zeile erscheint
+    const need = [!settings.get().transit.stopId && 'die Haltestelle zu Hause', !c.arrive && 'die Uhrzeit', !c.days.length && 'ein Arbeitstag'].filter(Boolean);
+    missing.textContent = c.toId && need.length ? 'Es fehlt noch: ' + need.join(', ') + '.' : '';
+    current.textContent = c.toId ? 'Ziel: ' + (c.toName || 'gewählt') : 'Noch kein Ziel gewählt';
+    clear.hidden = !c.toId;
+    days.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', c.days.includes(Number(b.dataset.day)) ? 'true' : 'false'));
+    if (full) { time.value = c.arrive; input.value = ''; msg.textContent = ''; results.replaceChildren(); }
+  });
+  return box;
 }
 
 // full = auch die Eingabefelder neu fuellen (beim Oeffnen und nach dem Loeschen)
@@ -69,13 +102,13 @@ export function renderSettingsUi(full = true) {
   $('cfg-stop-current').textContent = 'Aktuell: ' + (s.transit.stopId ? (s.transit.stopName || 'gewählt') : 'nicht gewählt');
   $('cfg-walk-value').textContent = s.transit.walkMinutes + ' Min';
   if (full) {
-    $('cfg-lines').value = s.transit.lines.join(', ');
     $('cfg-weather-q').value = '';
     $('cfg-stop-q').value = '';
     ['cfg-weather-results', 'cfg-stop-results'].forEach((id) => $(id).replaceChildren());
     ['cfg-weather-msg', 'cfg-stop-msg'].forEach((id) => { $(id).textContent = ''; });
-    renderDirs();
   }
+  $('cfg-look').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.look === s.look ? 'true' : 'false'));
+  PEOPLE.forEach(([id], i) => ways[i](s.commute[id], full));
 }
 
 export function initSettingsUi() {
@@ -89,28 +122,19 @@ export function initSettingsUi() {
     search: searchStops, labelOf: (p) => p.name,
     onPick: (p) => settings.setTransit({ stopId: p.id, stopName: p.name })
   });
-  // Linien: beim Verlassen des Feldes uebernehmen, dann die Richtungsfelder neu aufbauen
-  $('cfg-lines').addEventListener('change', () => {
-    settings.setTransit({ lines: parseLines($('cfg-lines').value) });
-    renderSettingsUi(false);
-    $('cfg-lines').value = settings.get().transit.lines.join(', ');
-    renderDirs();
-  });
-  $('cfg-lines').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('cfg-lines').blur(); } });
-  const saveDirs = debounce(() => {
-    const directions = {};
-    $('cfg-dirs').querySelectorAll('input').forEach((i) => { directions[i.dataset.line] = parseKeywords(i.value); });
-    settings.setTransit({ directions });
-  }, DEBOUNCE_MS);
-  $('cfg-dirs').addEventListener('input', saveDirs);
+  $('cfg-look').replaceChildren(...[['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([v, text]) => {
+    const b = button('pill', text, () => { settings.setLook(v); renderSettingsUi(false); });
+    b.dataset.look = v;
+    return b;
+  }));
+  $('cfg-ways').replaceChildren(...PEOPLE.map(buildWay));
   const walk = (d) => { settings.setTransit({ walkMinutes: clampWalk(settings.get().transit.walkMinutes + d) }); renderSettingsUi(false); };
   $('cfg-walk-less').addEventListener('click', () => walk(-1));
   $('cfg-walk-more').addEventListener('click', () => walk(1));
   $('cfg-clear').addEventListener('click', async () => {
-    const ok = await askConfirm('Orts-Einstellungen löschen? Wetterort, Haltestelle, Linien und Fußweg werden auf diesem Gerät entfernt. Der Haushalt bleibt unverändert.', 'Löschen');
+    const ok = await askConfirm('Orts-Einstellungen löschen? Wetterort, Haltestelle, Arbeitswege und die Wahl von hell oder dunkel werden auf diesem Gerät entfernt. Der Haushalt bleibt unverändert.', 'Löschen');
     if (!ok) return;
     settings.clear();
     renderSettingsUi(true);
   });
-  $('weather-config').addEventListener('click', () => document.dispatchEvent(new CustomEvent('cockpit:settings')));
 }

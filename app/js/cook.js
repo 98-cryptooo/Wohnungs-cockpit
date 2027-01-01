@@ -114,7 +114,7 @@ function applyTimer() {
   const done = !!tm && left === 0;
   b.classList.toggle('running', running);
   b.classList.toggle('done', done);
-  $('timer-main').textContent = running ? Math.floor(left / 60) + ':' + pad(left % 60) : done ? 'Zeit ist um' : 'Timer starten · ' + min + ':00';
+  $('timer-main').textContent = running ? Math.floor(left / 60) + ':' + pad(left % 60) : done ? 'Zeit ist um' : 'Timer starten, ' + min + ' Min';
   $('timer-sub').textContent = running ? 'Stopp' : done ? 'Timer aus' : '';
 }
 export const updateTimerView = applyTimer;
@@ -172,7 +172,7 @@ function renderCookNutr(cr) {
   const thead = el('thead');
   thead.append(head);
   const tbody = el('tbody');
-  tbody.append(row('pro Portion', n.portion, (k) => n.est[k]), row('pro 100 g', n.per100, (k) => n.est[k] || n.gEst));
+  tbody.append(row('pro Portion', n.portion, (k) => n.est[k]), row('pro 100\u00a0g', n.per100, (k) => n.est[k] || n.gEst));
   t.append(thead, tbody);
   $('cook-nutr').replaceChildren(t, el('p', 'nutr-src', nutrSource(n)));
 }
@@ -188,7 +188,7 @@ export function renderCook() {
   const last = !n || idx >= n - 1;
   const factor = ck.servings / (cr.servings || 1);
 
-  $('cook-counter').textContent = 'Kochmodus · ' + (n ? 'Schritt ' + (idx + 1) + ' von ' + n : 'Zutaten');
+  $('cook-counter').textContent = n ? 'Schritt ' + (idx + 1) + ' von ' + n : 'Zutaten';
   $('cook-name').textContent = cr.name;
   const href = safeUrl(cr.url);
   const link = $('cook-link');

@@ -1,60 +1,61 @@
-// Steuerung von Wetter und Bus anhand der Einstellungen (ohne Browserglobals, damit testbar).
-// Ohne Wetterort wird nichts fuer das Wetter abgefragt, ohne Haltestelle nichts fuer den Bus.
-// Aendern sich Ort oder Haltestelle, wird der alte Abruf gestoppt und sofort neu abgerufen.
-import { TRANSIT } from './config.js';
+// Steuerung von Wetter und Arbeitsweg anhand der Einstellungen (ohne Browserglobals, damit testbar).
+// Ohne Wetterort wird nichts fuer das Wetter abgefragt, ohne eingerichteten Arbeitsweg nichts bei der BVG.
+// Aendern sich Ort oder Strecke, wird der alte Abruf gestoppt und neu begonnen.
 import { createWeather, setWeather } from './weather.js';
-import { createTransit, setTransit, shouldPollBus } from './transit.js';
-import { weatherCacheKey, transitCacheKey } from './settings.js';
+import { createCommute, setCommute, isReady, PEOPLE } from './commute.js';
+import { weatherCacheKey, commuteCacheKey } from './settings.js';
 
 // deps: settings, fetchImpl, storageFor(key), notify(topic), isVisible(), isNight(), timers {repeat, stopRepeat, nowFn}
 export function createLive(deps) {
   const timers = deps.timers || {};
   let weather = null;
-  let transit = null;
   let wKey = null;
-  let tKey = null;
+  const ways = {}; // Person -> {key, poller}
   let unsub = null;
 
-  function apply() {
-    const s = deps.settings.get();
-    const wk = s.weather ? weatherCacheKey(s.weather) : null;
-    if (wk !== wKey) {
-      if (weather) weather.stop();
-      weather = null;
-      wKey = wk;
-      setWeather(null);
-      if (s.weather) {
-        weather = createWeather({ fetchImpl: deps.fetchImpl, loc: s.weather, storage: deps.storageFor(wk), onUpdate: () => deps.notify('weather'), ...timers });
-        setWeather(weather);
-        weather.start();
-      }
-      deps.notify('weather');
-    }
-    const tk = s.transit.stopId ? transitCacheKey(s.transit.stopId) : null;
-    if (tk !== tKey) {
-      if (transit) transit.stop();
-      transit = null;
-      tKey = tk;
-      setTransit(null);
-      if (s.transit.stopId) {
-        transit = createTransit({
-          fetchImpl: deps.fetchImpl, cfg: { stopId: s.transit.stopId, duration: TRANSIT.duration, results: TRANSIT.results },
-          storage: deps.storageFor(tk), onUpdate: () => deps.notify('transit'),
-          shouldPoll: () => shouldPollBus(deps.isVisible(), deps.isNight()), // nachts und im Hintergrund kein Bus-Abruf
-          ...timers
-        });
-        setTransit(transit);
-        transit.start();
-      }
-      deps.notify('transit');
-    }
+  function applyWeather(s) {
+    const key = s.weather ? weatherCacheKey(s.weather) : null;
+    if (key === wKey) return;
+    if (weather) weather.stop();
+    weather = null;
+    wKey = key;
+    if (s.weather) weather = createWeather({ fetchImpl: deps.fetchImpl, loc: s.weather, storage: deps.storageFor(key), onUpdate: () => deps.notify('weather'), ...timers });
+    setWeather(weather);
+    if (weather) weather.start();
   }
+  function applyWays(s) {
+    PEOPLE.forEach(([id]) => {
+      const who = s.commute[id];
+      const home = s.transit;
+      const key = isReady(home, who) ? [commuteCacheKey(home, who), who.days.join(''), home.walkMinutes].join('|') : null;
+      const old = ways[id];
+      if ((old ? old.key : null) === key) return;
+      if (old) old.poller.stop();
+      delete ways[id];
+      if (!key) return;
+      const poller = createCommute({
+        home, who, fetchImpl: deps.fetchImpl, storage: deps.storageFor(commuteCacheKey(home, who)), onUpdate: () => deps.notify('commute'),
+        mayPoll: () => deps.isVisible() && !deps.isNight(), ...timers // nachts und im Hintergrund kein Abruf
+      });
+      ways[id] = { key, poller };
+      poller.start();
+    });
+    setCommute(Object.fromEntries(Object.entries(ways).map(([id, w]) => [id, w.poller])));
+  }
+  function apply() { const s = deps.settings.get(); applyWeather(s); applyWays(s); }
 
   return {
-    start() { if (unsub) return; apply(); unsub = deps.settings.subscribe(() => { apply(); deps.notify('transit'); deps.notify('weather'); }); },
-    stop() { if (unsub) unsub(); unsub = null; if (weather) weather.stop(); if (transit) transit.stop(); weather = null; transit = null; wKey = null; tKey = null; setWeather(null); setTransit(null); },
+    start() { if (unsub) return; apply(); unsub = deps.settings.subscribe(apply); },
+    stop() {
+      if (unsub) unsub();
+      unsub = null;
+      if (weather) weather.stop();
+      weather = null; wKey = null; setWeather(null);
+      Object.keys(ways).forEach((id) => { ways[id].poller.stop(); delete ways[id]; });
+      setCommute({});
+    },
     // Beim Wiedersichtbarwerden: frische Werte (Mindestabstand und Backoff gelten weiter).
-    refresh() { if (weather) weather.refresh(); if (transit) transit.refresh(); },
-    active: () => ({ weather: !!weather, transit: !!transit })
+    refresh() { if (weather) weather.refresh(); Object.values(ways).forEach((w) => w.poller.refreshIfDue()); },
+    active: () => ({ weather: !!weather, commute: Object.keys(ways) })
   };
 }

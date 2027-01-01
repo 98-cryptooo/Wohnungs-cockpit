@@ -18,7 +18,8 @@ export function standText(stamp) {
 }
 
 // opts: fetchData() -> bereinigte Daten (wirft bei Fehler), sanitize(raw) fuer den Cache, storage {load(), save(x)},
-//       nowFn, intervalMs, minGapMs, shouldPoll(), onUpdate(), repeat/stopRepeat
+//       nowFn, intervalMs, minGapMs, shouldPoll(), onUpdate(), repeat/stopRepeat,
+//       gateStart (auch der erste Abruf fragt shouldPoll)
 export function createPoller(opts) {
   const nowFn = opts.nowFn || Date.now;
   const repeat = opts.repeat || ((fn, ms) => setInterval(fn, ms));
@@ -76,8 +77,8 @@ export function createPoller(opts) {
   function start() {
     started = true;
     if (timer !== null) stopRepeat(timer);
-    refresh(true);
-    timer = repeat(() => { if (!opts.shouldPoll || opts.shouldPoll()) refresh(false); }, opts.intervalMs);
+    if (!opts.gateStart || opts.shouldPoll()) refresh(true);
+    timer = repeat(refreshIfDue, opts.intervalMs);
   }
   function stop() {
     generation++;
@@ -86,7 +87,8 @@ export function createPoller(opts) {
     if (timer !== null) stopRepeat(timer);
     timer = null;
   }
-  return { start, stop, refresh, getState: () => state };
+  const refreshIfDue = () => (!opts.shouldPoll || opts.shouldPoll() ? refresh(false) : Promise.resolve());
+  return { start, stop, refresh, refreshIfDue, getState: () => state };
 }
 
 // Abruf mit Zeitueberschreitung. Wirft {kind: 'offline' | 'error'}, ohne die Adresse in der Meldung.

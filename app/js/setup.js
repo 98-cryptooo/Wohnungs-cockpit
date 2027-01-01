@@ -35,8 +35,8 @@ function showStatus(s, info) {
     visual = 'error';
   }
   $('btn-sync').dataset.state = visual;
-  $('sync-label').textContent = text;
-  $('btn-sync').setAttribute('aria-label', 'Verbindung: ' + text + '. Einstellungen öffnen');
+  $('sync-label').textContent = visual === 'ok' || visual === 'syncing' ? '' : text; // nur zeigen, wenn etwas ist
+  $('btn-sync').setAttribute('aria-label', 'Einstellungen öffnen. Verbindung: ' + text);
 }
 
 async function startEngine(creds, first) {
@@ -142,7 +142,7 @@ function openSettings() {
 function closeSettings() {
   $('settings').hidden = true;
   ['overlay', 'cook'].forEach((id) => { $(id).inert = false; });
-  $('day').inert = !$('overlay').hidden || !$('cook').hidden;
+  notify('ui'); // app.js legt fest, was wieder bedienbar ist
   $('btn-sync').focus({ preventScroll: true });
 }
 

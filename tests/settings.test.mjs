@@ -3,7 +3,7 @@
 // Nur fiktive Orte, kein echter Netzwerkaufruf (Fake-fetch).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { validateSettings, createSettings, round2, clampWalk, parseLines, parseKeywords, weatherCacheKey, transitCacheKey } from '../app/js/settings.js';
+import { validateSettings, createSettings, round2, clampWalk, weatherCacheKey, commuteCacheKey } from '../app/js/settings.js';
 import { parsePlaces, parseStops, placeSearchUrl, stopSearchUrl, searchPlaces, searchStops, searchErrorText } from '../app/js/places.js';
 import { createLive } from '../app/js/liveCore.js';
 
@@ -33,14 +33,14 @@ test('Validierung: stopId nur Ziffern, Namen gekuerzt', () => {
   assert.equal(t.stopName.length, 80);
 });
 
-test('Validierung: Linien und Richtungen sind Strings, gekuerzt, ohne Duplikate', () => {
-  const t = validateSettings({ transit: { stopId: '1', lines: ['A1', 'a1', ' M9 ', 5, '', 'L'.repeat(30)], directions: { A1: ['Zentrum', ' ', 'Z'.repeat(100), 7], M9: 'kaputt', Fremd: ['x'] } } }).transit;
-  assert.deepEqual(t.lines.slice(0, 3), ['A1', 'M9', '5']);
-  assert.equal(t.lines[3].length, 10);
-  assert.equal(t.directions.A1.length, 3);
-  assert.equal(t.directions.A1[1].length, 40);
-  assert.equal(t.directions.M9, undefined);
-  assert.equal(t.directions.Fremd, undefined, 'Richtungen nur fuer vorhandene Linien');
+test('Validierung: Arbeitsweg und Licht', () => {
+  const s = validateSettings({ look: 'dark', commute: { rik: { toId: ' 42 ', toName: 'Z'.repeat(100), arrive: '09:00', days: [5, 1, 9, 'x', 0] }, melina: { toId: 'x', toName: 'weg', arrive: '25:00', days: 'kaputt' }, fremd: {} } });
+  assert.equal(s.look, 'dark');
+  assert.equal(s.commute.rik.toId, '42'); assert.equal(s.commute.rik.toName.length, 80); assert.equal(s.commute.rik.arrive, '09:00');
+  assert.deepEqual(s.commute.rik.days, [1, 5, 0]);
+  assert.deepEqual(s.commute.melina, { toId: '', toName: '', arrive: '', days: [1, 2, 3, 4, 5] });
+  assert.deepEqual(Object.keys(s.commute), ['rik', 'melina']);
+  assert.equal(validateSettings({ look: 'bunt' }).look, 'auto');
 });
 
 test('Validierung: Fussweg 1 bis 30', () => {
@@ -52,18 +52,13 @@ test('Validierung: Fussweg 1 bis 30', () => {
   assert.equal(validateSettings({}).transit.walkMinutes, 5);
 });
 
-test('Eingabe: Komma-Listen', () => {
-  assert.deepEqual(parseLines('A1, M9 ,, a1'), ['A1', 'M9']);
-  assert.deepEqual(parseKeywords('Zentrum, Endstation'), ['Zentrum', 'Endstation']);
-  assert.deepEqual(parseLines(''), []);
-});
-
 test('Kaputter oder fremder Speicher ergibt neutrale Voreinstellung', () => {
   for (const bad of [null, 'text', 42, [], { weather: 'x', transit: 5 }]) {
     const s = validateSettings(bad);
     assert.equal(s.weather, null);
     assert.equal(s.transit.stopId, '');
-    assert.deepEqual(s.transit.lines, []);
+    assert.equal(s.commute.rik.arrive, '');
+    assert.equal(s.look, 'auto');
   }
 });
 
@@ -73,12 +68,16 @@ test('Speichern, Neustart, Aenderungsmeldung, Loeschen', () => {
   let calls = 0;
   a.subscribe(() => { calls++; });
   a.setWeather({ name: 'Beispielstadt', latitude: 10.1234, longitude: 20.5678 });
-  a.setTransit({ stopId: '123456', stopName: 'Beispielstr.', lines: ['A1'], walkMinutes: 8 });
-  assert.equal(calls, 2);
+  a.setTransit({ stopId: '123456', stopName: 'Beispielstr.', walkMinutes: 8 });
+  a.setCommute('rik', { toId: '9', toName: 'Ziel', arrive: '09:00' }); a.setLook('light');
+  assert.equal(calls, 4);
   assert.equal(JSON.parse(st.m.v).weather.latitude, 10.12, 'gerundet gespeichert');
   const b = createSettings(st); // Neustart
   assert.equal(b.get().transit.stopName, 'Beispielstr.');
   assert.equal(b.get().transit.walkMinutes, 8);
+  assert.equal(b.get().commute.rik.toId, '9');
+  assert.equal(b.get().look, 'light');
+  assert.equal(b.get().weather.name, 'Beispielstadt', 'andere Angaben bleiben');
   b.clear();
   assert.equal(b.get().weather, null);
   assert.equal(st.m.v, null);
@@ -116,70 +115,61 @@ test('Suche: Adressen und Auswertung', async () => {
 });
 
 // ---- Steuerung ----------------------------------------------------------------------------
-function liveSetup(initial) {
-  const st = memStorage(initial);
-  const settings = createSettings(st);
+const MORNING = Date.parse('2026-11-17T06:30:00Z'); // Di 7:30 Berlin
+const WAY = { transit: { stopId: '111', stopName: 'Beispielstr.', walkMinutes: 5 }, commute: { rik: { toId: '222', toName: 'Ziel', arrive: '09:00', days: [1, 2, 3, 4, 5] } } };
+function liveSetup(initial, nowMs = MORNING) {
+  const settings = createSettings(memStorage(initial));
   const urls = [];
   const fetchImpl = async (url) => {
     urls.push(String(url));
     if (url.includes('open-meteo')) return response(200, { current: { temperature_2m: 5, apparent_temperature: 3, weather_code: 3 }, daily: { time: [], weather_code: [], temperature_2m_max: [] } });
-    return response(200, { departures: [] });
+    return response(200, { journeys: [] });
   };
-  const notes = [];
-  const live = createLive({ settings, fetchImpl, storageFor: () => ({ load: () => null, save() {} }), notify: (t) => notes.push(t), isVisible: () => true, isNight: () => false, timers: { repeat: () => 1, stopRepeat() {} } });
-  return { settings, urls, live, notes };
+  const live = createLive({ settings, fetchImpl, storageFor: () => ({ load: () => null, save() {} }), notify() {}, isVisible: () => true, isNight: () => false, timers: { repeat: () => 1, stopRepeat() {}, nowFn: () => nowMs } });
+  return { settings, urls, live };
 }
 const settle = () => new Promise((r) => setTimeout(r, 20));
+const ways = (urls) => urls.filter((u) => u.includes('/journeys'));
 
 test('Kaltstart ohne Konfiguration macht keinen Abruf', async () => {
   const { live, urls } = liveSetup();
   live.start(); await settle();
   assert.deepEqual(urls, []);
-  assert.deepEqual(live.active(), { weather: false, transit: false });
+  assert.deepEqual(live.active(), { weather: false, commute: [] });
   live.stop();
 });
 
-test('Kaltstart mit Konfiguration ruft Wetter und Bus ab', async () => {
-  const { live, urls } = liveSetup({ weather: { name: 'Beispielstadt', latitude: 10.1234, longitude: 20.5678 }, transit: { stopId: '123456', stopName: 'Beispielstr.' } });
-  live.start(); await settle();
-  assert.ok(urls.some((u) => u.startsWith('https://api.open-meteo.com/') && u.includes('latitude=10.12') && u.includes('longitude=20.57')));
-  assert.ok(urls.some((u) => u.startsWith('https://v6.bvg.transport.rest/stops/123456/departures')));
-  live.stop();
+test('Mit Konfiguration: Wetter sofort, Arbeitsweg nur morgens', async () => {
+  const cfg = { weather: { name: 'Beispielstadt', latitude: 10.1234, longitude: 20.5678 }, ...WAY };
+  const a = liveSetup(cfg);
+  a.live.start(); await settle();
+  assert.ok(a.urls.some((u) => u.includes('latitude=10.12') && u.includes('longitude=20.57')));
+  assert.equal(ways(a.urls).length, 1);
+  assert.deepEqual(a.live.active(), { weather: true, commute: ['rik'] });
+  a.live.stop();
+  const b = liveSetup(cfg, Date.parse('2026-11-17T12:00:00Z'));
+  b.live.start(); await settle(); b.live.refresh(); await settle();
+  assert.equal(ways(b.urls).length, 0, 'mittags kein Abruf, auch nicht beim Zurueckkehren');
+  b.live.stop();
 });
 
-test('Aenderung loest sofort einen Neuabruf aus, Fussweg und Linien nicht', async () => {
-  const { live, urls, settings } = liveSetup();
+test('Aenderung loest sofort einen Neuabruf aus, Loeschen stoppt alles', async () => {
+  const { live, urls, settings } = liveSetup(WAY);
   live.start(); await settle();
-  settings.setWeather({ name: 'Beispielstadt', latitude: 10.12, longitude: 20.34 });
-  await settle();
+  settings.setWeather({ name: 'Beispielstadt', latitude: 10.12, longitude: 20.34 }); await settle();
   assert.equal(urls.filter((u) => u.includes('open-meteo')).length, 1);
-  settings.setTransit({ stopId: '111', stopName: 'Beispielstr.' });
-  await settle();
-  assert.equal(urls.filter((u) => u.includes('/stops/111/')).length, 1);
-  const n = urls.length;
-  settings.setTransit({ walkMinutes: 9, lines: ['A1'] });
-  await settle();
-  assert.equal(urls.length, n, 'Fussweg und Linien brauchen keinen neuen Abruf');
-  settings.setTransit({ stopId: '222', stopName: 'Andere Str.' });
-  await settle();
-  assert.equal(urls.filter((u) => u.includes('/stops/222/')).length, 1, 'neue Haltestelle: neuer Abruf');
-  settings.setWeather({ name: 'Andere Stadt', latitude: 30, longitude: 40 });
-  await settle();
-  assert.equal(urls.filter((u) => u.includes('open-meteo')).length, 2);
-  live.stop();
-});
-
-test('Loeschen der Einstellungen stoppt die Abrufe', async () => {
-  const { live, urls, settings } = liveSetup({ weather: { latitude: 10, longitude: 20 }, transit: { stopId: '1' } });
-  live.start(); await settle();
-  assert.deepEqual(live.active(), { weather: true, transit: true });
+  assert.equal(ways(urls).length, 1, 'Wetterort aendert den Arbeitsweg nicht');
+  settings.setCommute('rik', { arrive: '10:00' }); await settle();
+  assert.equal(ways(urls).length, 2);
+  settings.setLook('dark'); await settle();
+  assert.equal(urls.length, 3);
   settings.clear(); await settle();
-  assert.deepEqual(live.active(), { weather: false, transit: false });
-  assert.ok(urls.length >= 2);
+  assert.deepEqual(live.active(), { weather: false, commute: [] });
 });
 
-test('Cache-Schluessel folgen Ort und Haltestelle', () => {
-  assert.notEqual(transitCacheKey('1'), transitCacheKey('2'));
+test('Cache-Schluessel folgen Ort und Strecke', () => {
+  const k = (h, t, a) => commuteCacheKey({ stopId: h }, { toId: t, arrive: a });
+  assert.equal(new Set([k('1', '2', '09:00'), k('2', '2', '09:00'), k('1', '3', '09:00'), k('1', '2', '09:30')]).size, 4);
   assert.ok(weatherCacheKey({ latitude: 10.12, longitude: 20.34 }).endsWith('10.12_20.34'));
 });
 

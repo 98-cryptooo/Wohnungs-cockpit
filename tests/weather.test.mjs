@@ -6,8 +6,8 @@ import { readFileSync } from 'node:fs';
 import { describeCode, sanitizeWeather, buildWeather, weatherUrl, fetchWeather, createWeather, demoWeather } from '../app/js/weather.js';
 import { BACKOFF_MS, standText, usableData } from '../app/js/poll.js';
 import { MAX_AGE } from '../app/js/config.js';
-import { weatherCacheKey, transitCacheKey } from '../app/js/settings.js';
-import { usableWeather, weatherMessage } from '../app/js/weather.js';
+import { weatherCacheKey } from '../app/js/settings.js';
+import { usableWeather, weatherLine } from '../app/js/weather.js';
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -141,12 +141,16 @@ test('Unbekannter Wettercode zeigt "Wetter", nicht "wolkig"', () => {
 
 test('Cache-Schluessel enthalten Ort bzw. Haltestelle', () => {
   assert.ok(weatherCacheKey(LOC).includes('10.12') && weatherCacheKey(LOC).includes('20.34'));
-  assert.ok(transitCacheKey('123456').includes('123456'));
   assert.notEqual(weatherCacheKey(LOC), weatherCacheKey({ latitude: 11, longitude: 20.34 }));
 });
 
-test('Ohne Wetterort Meldung "Ort in den Einstellungen waehlen"', () => {
-  assert.equal(weatherMessage({ status: 'none' }, false), 'Ort in den Einstellungen wählen');
+test('Zeile fuer Heute: Regen ab, Regen jetzt, mittags, sonst die Lage', () => {
+  const line = (cur, codes, iso) => weatherLine(sanitizeWeather({ ...body(), current: { temperature_2m: 5.6, weather_code: cur }, hourly: { time: codes.map(([h]) => '2026-11-17T' + h + ':00'), weather_code: codes.map((c) => c[1]) } }), new Date(iso));
+  assert.equal(line(3, [['12', 61], ['17', 61], ['18', 63]], '2026-11-17T13:30:00Z'), '6 Grad, ab 17 Uhr Regen');
+  assert.equal(line(63, [['17', 61]], '2026-11-17T13:30:00Z'), '6 Grad, Regen');
+  assert.equal(line(3, [], '2026-11-17T13:30:00Z'), '6 Grad, bewölkt');
+  assert.equal(weatherLine({ temp: 2, code: 3, daily: [{ date: '2026-11-17', code: 3, max: 7 }] }, new Date('2026-11-17T06:30:00Z')), '2 Grad, mittags 7', 'alter Cache ohne Stunden');
+  assert.equal(weatherLine(null, NOW), '');
 });
 
 test('Cache-Hoechstalter Wetter: 3 Stunden, aelteres wird verworfen', async () => {
@@ -164,8 +168,6 @@ test('Cache-Hoechstalter Wetter: 3 Stunden, aelteres wird verworfen', async () =
   assert.equal(usableWeather({ data: {}, stamp: t - 4 * 3600000 }, t), null);
   assert.ok(usableWeather({ data: { a: 1 }, stamp: t - 1000 }, t));
   assert.equal(usableData({ data: {}, stamp: null }, t, 1000), null);
-  assert.equal(weatherMessage({ status: 'idle' }), 'Wetter lädt');
-  assert.equal(weatherMessage({ status: 'offline' }), 'Wetter nicht verfügbar');
 });
 
 test('429: sofort 300 s Backoff, Retry-After wird beachtet (hoechstens 300 s)', async () => {

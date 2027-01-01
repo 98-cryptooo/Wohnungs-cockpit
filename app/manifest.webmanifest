@@ -1,14 +1,14 @@
 {
   "name": "Wohnungs-Cockpit",
   "short_name": "Cockpit",
-  "description": "Haushalts-Cockpit für das iPad",
+  "description": "Haushalts-Cockpit für iPad, iPhone und Mac",
   "lang": "de",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "orientation": "landscape",
-  "background_color": "#0E0F11",
-  "theme_color": "#0E0F11",
+  "orientation": "any",
+  "background_color": "#e3e9ee",
+  "theme_color": "#e3e9ee",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

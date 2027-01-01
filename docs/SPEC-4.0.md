@@ -59,7 +59,7 @@ Kochen erscheint ab 11 Uhr. Es entfallen: einklappbare Kacheln, automatisches Ei
 | Thema | Entscheidung | Regel |
 | --- | --- | --- |
 | Federn | Standard damping 1.0, response 0.35. Nur nach einem Wisch 0.8 und 0.3 | 4 |
-| Schrift | Systemschrift, feste Stufen je Gerät (siehe Aufbau). Der Wochentag ist immer das Größte |
+| Schrift | Systemschrift, feste Stufen je Gerät (siehe Aufbau) | Der Wochentag ist immer das Größte |
 | Abstände | 4, 8, 12, 16, 24, 32, 48, in rem | 15 |
 | Material | Glas nur für die Leiste. Fenster und Bögen sind deckend, weil man darin liest und tippt. Rechts höchstens wenige ruhige Flächen, die zeigen, was zusammengehört | 12 |
 | Farbe | Nachtblau und helles Kaltgrau, Sonnengelb nur für "jetzt". Das Fenster Heute folgt dem Sonnenstand | 16 |

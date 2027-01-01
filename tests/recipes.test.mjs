@@ -78,12 +78,12 @@ test('Posten ohne Rezeptdatensatz findet kein Rezept, mit Rezept schon', () => {
 });
 
 test('Anzeige: Hinweis und Link nur ohne Rezept, Link mit sicherem Schutz', () => {
-  const src = readFileSync(new URL('../app/js/render.js', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../app/js/shopui.js', import.meta.url), 'utf8');
   assert.ok(src.includes('Anleitung noch nicht synchronisiert'));
   assert.ok(src.includes("'Original öffnen'"));
   assert.ok(src.includes("a.rel = 'noopener noreferrer'") && src.includes("a.target = '_blank'"));
-  assert.ok(/safeUrl\(i\.x\.u\)/.test(src), 'Link geht durch safeUrl (nur http und https)');
-  assert.ok(/if \(!rec\) sub\.append\(el\('div', 'sub-hint'/.test(src));
+  assert.ok(/safeUrl\(x\.u\)/.test(src), 'Link geht durch safeUrl (nur http und https)');
+  assert.ok(/if \(rec\) \{[\s\S]*\} else \{\s*acts\.append\(el\('span', 'muted', 'Anleitung noch nicht synchronisiert'\)\)/.test(src));
 });
 
 let passed = 0;

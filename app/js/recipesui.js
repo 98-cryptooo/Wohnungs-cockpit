@@ -5,14 +5,13 @@ import { data, write, newId } from './state.js';
 import { el, button, icon, scaleQ } from './util.js';
 import { askConfirm } from './confirm.js';
 import { cookRecipe } from './cook.js';
-import { openOverlay, closeOverlay } from './render.js';
+import { registerSheet, openOverlay, closeOverlay, setTitle } from './sheet.js';
 import { splitAmt, importFromUrl, ocrImages, fromText, findUrl } from './recipeimport.js';
 import { isDataImage, shrinkImage, fetchRemoteImage, ensureImage, storageRoom } from './recipeimage.js';
 import { isMeal } from './meals.js';
 import { estimate, okGrams } from './nutrition.js';
 import { shopRecipes } from './mealsui.js';
 
-const $ = (id) => document.getElementById(id);
 export const DEFAULT_CATS = ['Hauptgericht', 'Pasta', 'Suppe', 'Salat', 'Frühstück', 'Backen', 'Dessert', 'Snack'];
 const STATUS = { list: 'auf der Einkaufsliste', today: 'heute', saved: '' };
 let filter = 'all'; // 'all' | 'fav' | Kategorie
@@ -25,15 +24,15 @@ function toggleFav(id) {
 }
 
 // ---- Sammlung ---------------------------------------------------------------------------------------
-export function renderCollection(body) {
-  $('ov-title').textContent = 'Rezeptsammlung';
+function renderCollection(body) {
+  setTitle('Rezepte');
   const head = el('div', 'rc-head');
-  head.append(button('btn-gold-s', 'Neues Rezept', () => openOverlay('rec:new'), 'Neues Rezept anlegen oder importieren', 'rc-new'));
-  const chips = el('div', 'rc-chips');
+  head.append(button('btn', 'Neues Rezept', () => openOverlay('rec:new'), 'Neues Rezept anlegen oder importieren', 'rc-new'));
+  const chips = el('div', 'opts');
   const used = [...new Set(data.recipes.map((r) => r.cat).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
   if (filter !== 'all' && filter !== 'fav' && !used.includes(filter)) filter = 'all';
-  [['all', 'Alle'], ['fav', '★ Favoriten'], ...used.map((c) => [c, c])].forEach(([v, label]) => {
-    const b = button('rc-chip', label, () => { filter = v; renderCollection(body); }, 'Filter: ' + label, 'rc-f-' + v);
+  [['all', 'Alle'], ['fav', 'Favoriten'], ...used.map((c) => [c, c])].forEach(([v, label]) => {
+    const b = button('pill', label, () => { filter = v; renderCollection(body); }, 'Filter: ' + label, 'rc-f-' + v);
     b.setAttribute('aria-pressed', filter === v ? 'true' : 'false');
     chips.append(b);
   });
@@ -44,15 +43,15 @@ export function renderCollection(body) {
     const star = button('rc-star' + (r.fav ? ' is-on' : ''), r.fav ? '★' : '☆', () => toggleFav(r.id), (r.fav ? 'Favorit entfernen: ' : 'Als Favorit merken: ') + r.name, 'rc-star-' + r.id);
     star.setAttribute('aria-pressed', r.fav ? 'true' : 'false');
     const col = el('span', 'col grow');
-    const meta = [r.cat, r.servings + ' ' + (r.yieldText || 'Portionen'), r.time ? r.time + ' Min' : '', r.steps.length ? r.steps.length + ' Schritte' : 'ohne Anleitung', STATUS[r.status]].filter(Boolean).join(' · ');
+    const meta = [r.cat, r.servings + ' ' + (r.yieldText || 'Portionen'), r.time ? r.time + ' Min' : '', r.steps.length ? r.steps.length + ' Schritte' : 'ohne Anleitung', STATUS[r.status]].filter(Boolean).join(', ');
     col.append(el('span', 'name', r.name), el('span', 'ev-when', meta));
-    const edit = button('del', null, () => openOverlay('rec:' + r.id), 'Bearbeiten: ' + r.name, 'rc-edit-' + r.id);
+    const edit = button('x', null, () => openOverlay('rec:' + r.id), 'Bearbeiten: ' + r.name, 'rc-edit-' + r.id);
     edit.append(icon('edit', 18));
     // Aktionen in eigener Gruppe: auf schmalen Bildschirmen rutschen sie unter den Namen, statt ihn zusammenzudruecken
     const actions = el('div', 'rc-actions');
     actions.append(edit,
-      button('btn-ghost', 'Einkaufen', () => shopRecipes([r]), 'Fehlende Zutaten einkaufen: ' + r.name, 'rebuy-' + r.id),
-      button('btn-gold-s', 'Kochen', () => cookRecipe(r.id), 'Kochen: ' + r.name, 'cooks-' + r.id));
+      button('btn soft', 'Einkaufen', () => shopRecipes([r]), 'Fehlende Zutaten einkaufen: ' + r.name, 'rebuy-' + r.id),
+      button('btn soft', 'Kochen', () => cookRecipe(r.id), 'Kochen: ' + r.name, 'cooks-' + r.id));
     row.append(star, col, actions);
     return row;
   });
@@ -67,7 +66,7 @@ function field(labelText, control) {
   return f;
 }
 function input(type, value, fk, extra) {
-  const i = el(type === 'textarea' ? 'textarea' : 'input', 'set-input');
+  const i = el(type === 'textarea' ? 'textarea' : 'input', 'field');
   if (type !== 'textarea') i.type = type;
   i.value = value == null ? '' : String(value);
   i.dataset.fk = fk;
@@ -78,10 +77,10 @@ const ingText = (list) => (list || []).map((z) => ((z.q ? z.q + ' ' : '') + z.t)
 const parseIngredients = (txt) => String(txt).split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 80).map((l) => { const s = splitAmt(l); return { q: s.q, t: s.t.slice(0, 110) }; });
 const parseSteps = (txt) => String(txt).split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 60).map((l) => l.slice(0, 600));
 
-export function renderRecipeEditor(body, id) {
+function renderRecipeEditor(body, id) {
   const isNew = id === 'new';
   const x = isNew ? null : data.recipes.find((r) => String(r.id) === String(id));
-  $('ov-title').textContent = isNew ? 'Neues Rezept' : 'Rezept bearbeiten';
+  setTitle(isNew ? 'Neues Rezept' : 'Rezept bearbeiten');
   if (!isNew && !x) { body.replaceChildren(el('div', 'empty', 'Dieses Rezept gibt es nicht mehr.')); return; }
   const f = {
     name: input('text', x ? x.name : '', 'rec-name', { maxLength: 60, placeholder: 'z. B. Linsencurry', autocomplete: 'off' }),
@@ -155,7 +154,7 @@ export function renderRecipeEditor(body, id) {
     if (servNum() === scaleBase.n) { f.ingredients.value = scaleBase.txt; servHint.hidden = true; scaleBase = null; updateNutrHint(); return; }
     f.ingredients.value = scaleText(scaleBase.txt, servNum() / scaleBase.n);
     servHint.replaceChildren('Mengen von ' + scaleBase.n + ' auf ' + servNum() + ' Portionen umgerechnet. ',
-      button('btn-link', 'Nur Zahl ändern', () => {
+      button('link', 'Nur Zahl ändern', () => {
         f.ingredients.value = scaleBase.txt;
         scaleBase = null;
         servHint.hidden = true;
@@ -178,8 +177,8 @@ export function renderRecipeEditor(body, id) {
   imgFile.dataset.fk = 'rec-img-file';
   imgFile.tabIndex = -1;
   imgFile.setAttribute('aria-hidden', 'true');
-  const imgPick = button('btn-ghost', 'Bild wählen', () => imgFile.click(), 'Eigenes Bild vom Gericht wählen', 'rec-img-pick');
-  const imgDel = button('btn-link btn-danger', 'Bild entfernen', () => { setImage(null); imgRemoved = true; imgUser = false; }, 'Bild entfernen', 'rec-img-del');
+  const imgPick = button('btn soft', 'Bild wählen', () => imgFile.click(), 'Eigenes Bild vom Gericht wählen', 'rec-img-pick');
+  const imgDel = button('link danger', 'Bild entfernen', () => { setImage(null); imgRemoved = true; imgUser = false; }, 'Bild entfernen', 'rec-img-del');
   let loadingImg = false;
   function showImage() {
     imgPrev.classList.toggle('is-empty', !image);
@@ -230,7 +229,7 @@ export function renderRecipeEditor(body, id) {
   if (isNew) {
     const imp = el('div', 'rec-import');
     const link = input('url', '', 'rec-import-url', { placeholder: 'Link zum Rezept einfügen', autocomplete: 'off' });
-    const load = button('btn-ghost', 'Laden', async () => {
+    const load = button('btn soft', 'Laden', async () => {
       const u = findUrl(link.value);
       if (!u) { msg.textContent = 'Das ist kein Link. Er fängt mit https:// an.'; link.focus(); return; }
       if (!navigator.onLine) { msg.textContent = 'Offline. Rezepte laden geht nur mit Internet.'; return; }
@@ -246,7 +245,7 @@ export function renderRecipeEditor(body, id) {
     file.accept = 'image/*';
     file.multiple = true;
     file.dataset.fk = 'rec-import-file';
-    const pick = button('btn-ghost', 'Screenshots wählen', () => file.click(), 'Screenshots vom Rezept wählen, auch mehrere', 'rec-import-pick');
+    const pick = button('btn soft', 'Screenshots wählen', () => file.click(), 'Screenshots vom Rezept wählen, auch mehrere', 'rec-import-pick');
     file.addEventListener('change', async () => {
       const files = [...(file.files || [])].slice(0, 8);
       file.value = '';
@@ -320,17 +319,17 @@ export function renderRecipeEditor(body, id) {
   updateNutrHint();
   parts.push(field('Name', f.name), row1, servHint, dl, field('Zutaten (eine pro Zeile)', f.ingredients), field('Schritte (einer pro Zeile)', f.steps), field('Link (optional)', f.url), imgField, nutrField, favLabel);
 
-  const foot = el('div', 'leave-foot');
+  const foot = el('div', 'foot save');
   if (x) {
-    foot.append(button('btn-link btn-danger', 'Löschen', async () => {
+    foot.append(button('link danger', 'Löschen', async () => {
       if (!(await askConfirm('Rezept "' + x.name + '" wirklich löschen? Es verschwindet auch aus dem Essensplan und auf dem Handy.', 'Rezept löschen'))) return;
       write('recipes', (l) => l.filter((r) => String(r.id) !== String(x.id)));
       write('cats', (l) => l.filter((c) => !(isMeal(c) && String(c.rid) === String(x.id)) && c.id !== 'rec-' + x.id));
       closeOverlay();
     }, 'Rezept löschen', 'rec-del'));
   }
-  foot.append(button('btn-ghost', 'Abbrechen', closeOverlay, 'Abbrechen', 'rec-cancel'),
-    button('btn-gold-s', 'Speichern', () => {
+  foot.append(button('btn soft', 'Abbrechen', closeOverlay, 'Abbrechen', 'rec-cancel'),
+    button('btn', 'Speichern', () => {
       const name = f.name.value.trim().slice(0, 60);
       if (!name) { msg.textContent = 'Bitte einen Namen eingeben.'; f.name.focus(); return; }
       const rawUrl = f.url.value.trim();
@@ -378,4 +377,9 @@ export function renderRecipeEditor(body, id) {
       closeOverlay();
     }, 'Rezept speichern', 'rec-save'));
   body.replaceChildren(...parts, msg, foot);
+}
+
+export function initRecipes() {
+  registerSheet('saved', { build: renderCollection, live: true, wide: true });
+  registerSheet('rec', { build: renderRecipeEditor, wide: true });
 }

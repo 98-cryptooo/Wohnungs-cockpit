@@ -1,12 +1,11 @@
 // Erinnerungen auf diesem Geraet: Banner oben und ein kurzer Ton, nachts (22 bis 6 Uhr) nur das Banner.
 // Welche Erinnerung schon gezeigt wurde, merkt sich jedes Geraet selbst (localStorage), damit nach dem
 // Neuladen nicht noch einmal geklingelt wird. Safari erlaubt Ton erst nach einer ersten Beruehrung.
-import { data, write } from './state.js';
-import { reminderKey, reminderText, isRecurring, toggleOnce } from './tasks.js';
+import { data } from './state.js';
+import { reminderKey, reminderText } from './tasks.js';
 import { berlinNow } from './calendar.js';
-import { openOverlay } from './render.js';
-import { isNight, peek } from './night.js';
-import { leaveStandby } from './standby.js';
+import { completeTask } from './tasksui.js';
+import { isNight } from './night.js';
 
 const SEEN_KEY = 'wohnungs-cockpit.reminded';
 const SEEN_MAX = 100;
@@ -59,8 +58,6 @@ function show(t, key, now) {
   shown = { key, id: t.id };
   remember(key);
   $('rem-text').textContent = reminderText(t, berlinNow(now));
-  // Wiederkehrendes fragt erst, wer es erledigt hat
-  $('rem-done').textContent = isRecurring(t) ? 'Wer hat es erledigt?' : 'Erledigt';
   $('reminder').hidden = false;
   if (!isNight(now)) chime();
 }
@@ -85,15 +82,10 @@ export function initReminders() {
   document.addEventListener('pointerdown', unlock, { capture: true, passive: true });
   document.addEventListener('keydown', unlock, { capture: true });
   $('rem-ok').addEventListener('click', hide);
+  // Ein Tipp. Wer es war, laesst sich danach in der Zeile waehlen.
   $('rem-done').addEventListener('click', () => {
-    if (shown) {
-      const id = shown.id;
-      const t = data.tasks.find((z) => String(z.id) === String(id));
-      // Dialog muss sichtbar sein: Standby beenden, nachts kurz den Tagmodus zeigen
-      if (t && isRecurring(t)) { hide(); leaveStandby(); if (isNight(new Date())) peek(); openOverlay('who:' + id); return; }
-      const d = berlinNow(new Date()).date;
-      write('tasks', (l) => { const y = l.find((z) => String(z.id) === String(id)); if (y && !isRecurring(y) && !y.done) toggleOnce(y, d); });
-    }
+    const id = shown && shown.id;
     hide();
+    if (id != null) completeTask(id);
   });
 }

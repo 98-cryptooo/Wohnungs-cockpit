@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/ https://cdn.jsdelivr.net/npm/tesseract.js-core@v7.0.0/ 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self' https://wsrv.nl https://gzyhpjcyuyepkpapcnyu.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://v6.bvg.transport.rest https://r.jina.ai https://cdn.jsdelivr.net/npm/tesseract.js-core@v7.0.0/ https://cdn.jsdelivr.net/npm/@tesseract.js-data/; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0E0F11">
-<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#e3e9ee">
+<meta name="color-scheme" content="light dark">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Cockpit">
 <title>Wohnungs-Cockpit</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -17,177 +17,50 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<div id="viewport">
-<div id="stage">
+<div id="stage" class="first">
 
-  <main id="day" class="day">
-
-    <!-- Linke Spalte: Uhr, Essen, Bus, Heute zu tun -->
-    <div class="stack stack-a">
-
-    <!-- Uhr, Heute, Wetter -->
-    <section id="tile-clock" class="tile tile-clock" aria-label="Uhrzeit, heute und Wetter">
-      <div class="clock-head">
-        <div class="clock-row">
-          <div id="clock" class="clock">00:00</div>
-          <button id="btn-leave" type="button" class="btn-leave">
-            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><path d="M16 17l5-5-5-5"></path><path d="M21 12H9"></path></svg>
-            <span>Wohnung verlassen</span>
+  <div id="day">
+    <div id="app" class="app" data-view="start">
+      <!-- Heute: Himmel je nach Sonnenstand, siehe light.js -->
+      <main id="win" class="win" aria-label="Heute">
+        <div class="sky sky-dawn" data-sky="dawn"></div>
+        <div class="sky sky-day" data-sky="day"></div>
+        <div class="sky sky-gold" data-sky="gold"></div>
+        <div class="sky sky-night" data-sky="night"></div>
+        <header>
+          <div><h1 id="date"></h1><p id="weather"></p></div>
+          <button id="btn-sync" type="button" class="sync" aria-label="Einstellungen">
+            <span id="sync-label"></span>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 8h10M18 8h2M4 16h2M10 16h10"></path><path d="M14 8a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"></path><path d="M6 16a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"></path></svg>
           </button>
-        </div>
-        <div id="date-label" class="date-label"></div>
-      </div>
-
-      <div class="weather">
-        <div id="weather-empty" class="forecast">Wetter nicht verfügbar</div>
-        <button id="weather-config" type="button" class="btn-gold-s weather-config" hidden>Einstellungen öffnen</button>
-        <div id="weather-data" class="weather-data">
-          <div class="weather-now">
-            <span id="weather-icon" class="weather-icon"></span>
-            <div id="weather-temp" class="temp"></div>
-            <div class="weather-text"><div id="weather-cond"></div><div id="weather-feels"></div></div>
-          </div>
-          <div id="forecast" class="forecast"></div>
-        </div>
-        <div id="weather-note" class="hint" hidden></div>
-      </div>
-    </section>
-
-    <!-- Essen: Plan fuer die naechsten Tage (Eintraege in cats mit id meal-...) -->
-    <section id="tile-meals" class="tile tile-meals" aria-label="Essen">
-      <div class="tile-head">
-        <h2 class="h"><button type="button" class="min-btn"><span class="chev" aria-hidden="true"></span><span id="meals-title" class="min-title">Essen</span></button></h2>
-        <button id="btn-meals-shop" type="button" class="btn-link">Zutaten einkaufen</button>
-      </div>
-      <button id="pv-meals" type="button" class="preview"></button>
-      <div id="meal-list" class="scroll meal-list"></div>
-      <span class="hint">Tag antippen: Rezept wählen · Sonne: Mittagessen dazu</span>
-    </section>
-
-    <!-- Bus -->
-    <section id="tile-bus" class="tile tile-bus" aria-label="Abfahrten">
-      <div class="tile-head tile-head-base">
-        <h2 class="h"><button type="button" class="min-btn"><span class="chev" aria-hidden="true"></span><span id="bus-title" class="min-title">Bus</span></button></h2>
-        <span id="walk-label" class="hint"></span>
-      </div>
-      <button id="pv-bus" type="button" class="preview"></button>
-      <div id="bus-list" class="bus-list"></div>
-      <div id="bus-note" class="hint bus-note" hidden></div>
-    </section>
-
-    <!-- Heute zu tun (gleicher Aufbau wie Diese Woche, Eintraege mit today: true) -->
-    <section id="tile-today" class="tile tile-today" aria-label="Heute zu tun">
-      <div class="tile-head">
-        <h2 class="h"><button type="button" class="min-btn"><span class="chev" aria-hidden="true"></span><span id="hd-title" class="min-title">Heute zu tun</span></button></h2>
-        <button id="btn-sync" type="button" class="sync-btn" aria-label="Verbindung">
-          <span id="sync-dot" class="sync-dot" aria-hidden="true"></span>
-          <span id="sync-label"></span>
-        </button>
-      </div>
-      <button id="pv-today" type="button" class="preview"></button>
-      <div id="hd-list" class="scroll task-list"></div>
-      <div id="hd-empty" class="empty" hidden>Noch nichts für heute. Unten eine hinzufügen.</div>
-      <span class="hint">Text: abhaken · Fälliges aus Diese Woche erscheint hier von selbst</span>
-      <form id="hd-form" class="task-form" autocomplete="off">
-        <label class="grow">
-          <span class="sr">Neu für heute</span>
-          <input id="hd-input" type="text" placeholder="Neu für heute, z. B. Post holen" maxlength="60">
-        </label>
-        <button id="hd-add" type="submit" class="btn-add">Hinzufügen</button>
-      </form>
-    </section>
-
+        </header>
+        <section id="now" class="now" aria-label="Als Nächstes"></section>
+        <section class="todo" aria-labelledby="todo-h">
+          <div class="head"><h2 id="todo-h"></h2><div id="todo-done"></div></div>
+          <div id="todo"></div>
+        </section>
+        <section id="daily-sec" aria-labelledby="daily-h">
+          <div class="head"><h2 id="daily-h">Jeden Tag</h2><div id="daily-more"></div></div>
+          <div id="daily" class="daily"></div>
+        </section>
+        <section id="evening" class="evening" aria-label="Essen und Beim Gehen"></section>
+      </main>
+      <!-- Der gewaehlte Bereich, siehe views.js -->
+      <div id="view" class="view"></div>
     </div>
-
-    <!-- Mittlere Spalte: Kalender, Diese Woche -->
-    <div class="stack stack-b">
-
-    <!-- Kalender -->
-    <section id="tile-cal" class="tile tile-cal" aria-label="Kalender">
-      <div class="tile-head">
-        <h2 class="h"><button type="button" class="min-btn"><span class="chev" aria-hidden="true"></span><span id="cal-title" class="min-title">Kalender</span></button></h2>
-        <button id="btn-cal-all" type="button" class="btn-link">Alle</button>
-      </div>
-      <button id="pv-cal" type="button" class="preview"></button>
-      <div id="cal-top" class="cal-top"></div>
-      <div id="cal-note" class="hint cal-note" hidden></div>
-      <div id="cal-month" class="cal-month" hidden></div>
-    </section>
-
-    <!-- Diese Woche -->
-    <section id="tile-tasks" class="tile tile-tasks" aria-label="Diese Woche">
-      <div class="tile-head">
-        <h2 class="h"><button type="button" class="min-btn"><span class="chev" aria-hidden="true"></span><span id="tasks-title" class="min-title">Diese Woche</span></button></h2>
-        <span id="tasks-count" class="tcount"></span>
-        <button id="btn-plan" type="button" class="btn-link">Planen</button>
-      </div>
-      <button id="pv-tasks" type="button" class="preview"></button>
-      <div id="task-list" class="scroll task-list"></div>
-      <div id="task-empty" class="empty" hidden>Noch keine Aufgaben. Unten eine hinzufügen.</div>
-      <div id="task-done" class="task-done" hidden>
-        <h3 class="set-h">Erledigt</h3>
-        <div id="task-done-list" class="task-list"></div>
-      </div>
-      <span class="hint">Text: abhaken · Stift: planen und Verlauf · Planen: Wiederholung, Datum, Erinnerung</span>
-      <form id="task-form" class="task-form" autocomplete="off">
-        <label class="grow">
-          <span class="sr">Neue Aufgabe</span>
-          <input id="task-input" type="text" placeholder="Neue Aufgabe, z. B. Fenster putzen" maxlength="60">
-        </label>
-        <button id="task-add" type="submit" class="btn-add">Hinzufügen</button>
-      </form>
-    </section>
-
-    </div>
-
-    <!-- Rechte Spalte: Einkauf ueber die ganze Hoehe -->
-    <div class="stack stack-c">
-
-    <!-- Einkauf -->
-    <section id="tile-shop" class="tile tile-shop" aria-label="Einkaufsliste">
-      <div class="tile-head">
-        <h2 class="h"><button type="button" class="min-btn"><span class="chev" aria-hidden="true"></span><span id="shop-title" class="min-title">Einkauf</span></button></h2>
-        <button id="btn-saved" type="button" class="btn-link">Sammlung</button>
-      </div>
-      <button id="pv-shop" type="button" class="preview"></button>
-      <div id="shop-list" class="scroll shop-list"></div>
-      <form id="shop-form" class="task-form shop-form" autocomplete="off">
-        <label class="grow">
-          <span class="sr">Neuer Einkaufsartikel</span>
-          <input id="shop-input" type="text" placeholder="Neuer Artikel, z. B. Milch" maxlength="60">
-        </label>
-        <label class="sr" for="shop-group">Laden</label>
-        <select id="shop-group" class="shop-group">
-          <option value="Allgemein">Lebensmittel</option>
-          <option value="Drogerie">Drogerie</option>
-          <option value="Andere">Andere</option>
-          <option value="Katzen">Katzen</option>
-        </select>
-        <button id="shop-add" type="submit" class="btn-add">Hinzufügen</button>
-      </form>
-    </section>
-
-    </div>
-
-  </main>
-
-  <!-- Fokusansicht: eine Kachel gross ueber dem Raster. Das Raster selbst bleibt unveraendert. -->
-  <div id="focus" class="focus" hidden>
-    <button id="focus-scrim" type="button" class="scrim" tabindex="-1" aria-label="Schließen"></button>
-    <div id="focus-card" class="focus-card" role="dialog" aria-modal="true"></div>
+    <div class="fog"></div>
+    <nav id="dock" class="dock" aria-label="Bereiche"></nav>
   </div>
 
-  <!-- Overlay: Kalender oder Sammlung -->
-  <div id="overlay" class="overlay" hidden>
-    <button id="ov-scrim" type="button" class="scrim" tabindex="-1" aria-label="Schließen"></button>
-    <div id="ov-dialog" class="ov-card" role="dialog" aria-modal="true" aria-labelledby="ov-title">
-      <div class="ov-head">
-        <h2 id="ov-title" class="ov-title"></h2>
-        <button id="ov-close" type="button" class="round-btn" aria-label="Schließen">
-          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"></path></svg>
-        </button>
-      </div>
-      <div id="ov-body" class="ov-body scroll"></div>
+  <!-- Fenster, am iPhone als Bogen von unten, siehe sheet.js -->
+  <div id="overlay" class="layer" hidden>
+    <div id="ov-scrim" class="scrim"></div>
+    <div id="ov-dialog" class="sheet" role="dialog" aria-modal="true" aria-labelledby="ov-title">
+      <div id="ov-grab" class="grab"><div class="grab-row">
+        <h2 id="ov-title"></h2>
+        <button id="ov-close" type="button" class="x" aria-label="Schließen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
+      </div></div>
+      <div id="ov-body" class="sheet-body"></div>
     </div>
   </div>
 
@@ -195,12 +68,12 @@
   <div id="cook" class="cook" role="dialog" aria-modal="true" aria-labelledby="cook-name" hidden>
     <div class="cook-head">
       <div class="col grow">
-        <span id="cook-counter" class="h"></span>
+        <span id="cook-counter" class="muted"></span>
         <h2 id="cook-name" class="cook-name"></h2>
       </div>
       <a id="cook-link" class="cook-link" href="#" target="_blank" rel="noopener noreferrer" hidden>Original öffnen</a>
-      <button id="cook-close" type="button" class="round-btn round-lg" aria-label="Kochmodus schließen">
-        <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"></path></svg>
+      <button id="cook-close" type="button" class="x" aria-label="Kochmodus schließen">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"></path></svg>
       </button>
     </div>
     <div class="cook-body">
@@ -209,11 +82,11 @@
         <div id="cook-nutr" class="cook-nutr"></div>
         <div class="serv">
           <button id="serv-less" type="button" class="serv-btn" aria-label="Weniger Portionen">
-            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"></path></svg>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14"></path></svg>
           </button>
           <span id="serv-label" class="serv-label"></span>
           <button id="serv-more" type="button" class="serv-btn" aria-label="Mehr Portionen">
-            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M12 5v14"></path></svg>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"></path></svg>
           </button>
         </div>
         <div id="cook-ingr" class="scroll ingr-list"></div>
@@ -232,7 +105,7 @@
   <!-- Haushalt verbinden (erster Start ohne Code) -->
   <div id="setup" class="setup" role="dialog" aria-modal="true" aria-labelledby="setup-title" hidden>
     <form id="setup-form" class="setup-card" autocomplete="off">
-      <h2 id="setup-title" class="ov-title">Haushalt verbinden</h2>
+      <h2 id="setup-title" >Haushalt verbinden</h2>
       <p class="setup-text">Damit Einkauf, Aufgaben und Rezepte zwischen den Geräten abgeglichen werden, braucht das Cockpit zwei Angaben. Beide stehen in der Übergabe (Datei .env im Projekt) und in Supabase unter Project Settings, API: der Haushaltscode und der Schlüssel "anon public key".</p>
       <label class="setup-field">
         <span>Haushaltscode</span>
@@ -250,95 +123,93 @@
     </form>
   </div>
 
-  <!-- Einstellungen: Verbindung, Benachrichtigungen, Ort und Bus -->
-  <div id="settings" class="overlay confirm" hidden>
+  <!-- Einstellungen: Verbindung, Benachrichtigungen, Licht, Ort und Arbeitsweg -->
+  <div id="settings" class="layer settings" hidden>
     <div id="settings-scrim" class="scrim"></div>
-    <div class="ov-card settings-card" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-      <div class="ov-head">
-        <h2 id="settings-title" class="ov-title">Einstellungen</h2>
-        <button id="settings-close" type="button" class="round-btn" aria-label="Schließen">
-          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"></path></svg>
+    <div class="sheet wide" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="grab"><div class="grab-row">
+        <h2 id="settings-title">Einstellungen</h2>
+        <button id="settings-close" type="button" class="x" aria-label="Schließen">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"></path></svg>
         </button>
-      </div>
-      <div class="settings-body scroll">
+      </div></div>
+      <div class="sheet-body">
+        <section class="set-sec" aria-labelledby="set-look-h">
+          <h3 id="set-look-h">Hell oder dunkel</h3>
+          <div id="cfg-look" class="opts" role="group" aria-labelledby="set-look-h"></div>
+          <p class="muted">Automatisch ist tagsüber hell und wird mit dem Sonnenuntergang am Wetterort dunkel.</p>
+        </section>
         <section class="set-sec" aria-labelledby="set-conn-h">
-          <h3 id="set-conn-h" class="set-h">Verbindung</h3>
-          <p id="settings-text" class="set-text"></p>
-          <div class="settings-btns">
-            <button id="settings-sync" type="button" class="btn-ghost">Jetzt abgleichen</button>
-            <button id="settings-connect" type="button" class="btn-ghost">Verbinden</button>
-            <button id="settings-off" type="button" class="btn-ghost">Trennen</button>
+          <h3 id="set-conn-h">Verbindung</h3>
+          <p id="settings-text"></p>
+          <div class="opts">
+            <button id="settings-sync" type="button" class="btn soft">Jetzt abgleichen</button>
+            <button id="settings-connect" type="button" class="btn soft">Verbinden</button>
+            <button id="settings-off" type="button" class="btn soft">Trennen</button>
           </div>
         </section>
         <section class="set-sec" aria-labelledby="set-push-h">
-          <h3 id="set-push-h" class="set-h">Benachrichtigungen</h3>
-          <p class="set-text">Das Handy meldet sich, wenn jemand anderes etwas in Einkauf, Aufgaben, Rezepte oder Essensplan einträgt. Abhaken und Ändern melden sich nicht, eigene Einträge auch nicht.</p>
+          <h3 id="set-push-h">Benachrichtigungen</h3>
+          <p>Das Handy meldet sich, wenn jemand anderes etwas in Einkauf, Aufgaben, Rezepte oder Essensplan einträgt. Abhaken und Ändern melden sich nicht, eigene Einträge auch nicht.</p>
           <div class="set-field">
             <span class="set-label" id="push-me-label">Wer nutzt dieses Gerät?</span>
-            <div id="push-me" class="rc-chips" role="group" aria-labelledby="push-me-label">
-              <button type="button" class="rc-chip" data-me="rik" aria-pressed="false">Rik</button>
-              <button type="button" class="rc-chip" data-me="melina" aria-pressed="false">Melina</button>
-              <button type="button" class="rc-chip" data-me="shared" aria-pressed="false">Gemeinsam</button>
+            <div id="push-me" class="opts" role="group" aria-labelledby="push-me-label">
+              <button type="button" class="pill" data-me="rik" aria-pressed="false">Rik</button>
+              <button type="button" class="pill" data-me="melina" aria-pressed="false">Melina</button>
+              <button type="button" class="pill" data-me="shared" aria-pressed="false">Gemeinsam</button>
             </div>
           </div>
-          <p id="push-state" class="set-text"></p>
-          <div class="settings-btns">
-            <button id="push-on" type="button" class="btn-ghost" hidden>Benachrichtigungen einschalten</button>
-            <button id="push-test" type="button" class="btn-ghost" hidden>Probe senden</button>
-            <button id="push-off" type="button" class="btn-ghost" hidden>Ausschalten</button>
+          <p id="push-state"></p>
+          <div class="opts">
+            <button id="push-on" type="button" class="btn soft" hidden>Benachrichtigungen einschalten</button>
+            <button id="push-test" type="button" class="btn soft" hidden>Probe senden</button>
+            <button id="push-off" type="button" class="btn soft" hidden>Ausschalten</button>
           </div>
           <p id="push-msg" class="set-msg" role="status"></p>
         </section>
         <section class="set-sec" aria-labelledby="set-place-h">
-          <h3 id="set-place-h" class="set-h">Ort und Bus</h3>
-          <p class="set-text">Diese Angaben bleiben nur auf diesem Gerät und gehören nicht zum Haushalt.</p>
+          <h3 id="set-place-h">Ort und Arbeitsweg</h3>
+          <p>Diese Angaben bleiben nur auf diesem Gerät und gehören nicht zum Haushalt.</p>
 
           <div class="set-field">
             <label for="cfg-weather-q" class="set-label">Wetterort</label>
             <span id="cfg-weather-current" class="set-cur"></span>
-            <input id="cfg-weather-q" class="set-input" type="search" placeholder="Ort suchen" maxlength="60" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+            <input id="cfg-weather-q" class="field" type="search" placeholder="Ort suchen" maxlength="60" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
             <div id="cfg-weather-results" class="set-results"></div>
             <p id="cfg-weather-msg" class="set-msg" role="status"></p>
           </div>
 
           <div class="set-field">
-            <label for="cfg-stop-q" class="set-label">Haltestelle</label>
+            <label for="cfg-stop-q" class="set-label">Haltestelle zu Hause</label>
             <span id="cfg-stop-current" class="set-cur"></span>
-            <input id="cfg-stop-q" class="set-input" type="search" placeholder="Haltestelle suchen" maxlength="60" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+            <input id="cfg-stop-q" class="field" type="search" placeholder="Haltestelle suchen" maxlength="60" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
             <div id="cfg-stop-results" class="set-results"></div>
             <p id="cfg-stop-msg" class="set-msg" role="status"></p>
           </div>
 
           <div class="set-field">
-            <label for="cfg-lines" class="set-label">Linien (durch Komma getrennt, leer = alle)</label>
-            <input id="cfg-lines" class="set-input" type="text" placeholder="z. B. 100, M5" maxlength="80" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
-            <div id="cfg-dirs" class="set-dirs"></div>
-          </div>
-
-          <div class="set-field">
             <span class="set-label" id="cfg-walk-label">Fußweg zur Haltestelle</span>
-            <div class="serv" role="group" aria-labelledby="cfg-walk-label">
-              <button id="cfg-walk-less" type="button" class="serv-btn" aria-label="Weniger Minuten Fußweg">
-                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"></path></svg>
-              </button>
-              <span id="cfg-walk-value" class="serv-label"></span>
-              <button id="cfg-walk-more" type="button" class="serv-btn" aria-label="Mehr Minuten Fußweg">
-                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M12 5v14"></path></svg>
-              </button>
+            <div class="step" role="group" aria-labelledby="cfg-walk-label">
+              <button id="cfg-walk-less" type="button" class="x" aria-label="Weniger Minuten Fußweg">−</button>
+              <span id="cfg-walk-value" class="num"></span>
+              <button id="cfg-walk-more" type="button" class="x" aria-label="Mehr Minuten Fußweg">+</button>
             </div>
           </div>
 
-          <button id="cfg-clear" type="button" class="btn-ghost">Orts-Einstellungen löschen</button>
+          <!-- Ziel, Ankunft und Arbeitstage je Person, siehe settingsui.js -->
+          <div id="cfg-ways"></div>
+
+          <button id="cfg-clear" type="button" class="btn soft">Orts-Einstellungen löschen</button>
         </section>
-        <p class="set-msg" id="app-version">Version 3.12 (01.01.2027)</p>
+        <p class="set-msg" id="app-version">Version 4.0 (01.01.2027)</p>
       </div>
     </div>
   </div>
 
   <!-- Rueckfrage -->
-  <div id="confirm" class="overlay confirm" hidden>
+  <div id="confirm" class="layer confirm" hidden>
     <div id="confirm-scrim" class="scrim"></div>
-    <div class="ov-card confirm-card" role="alertdialog" aria-modal="true" aria-labelledby="confirm-msg">
+    <div class="sheet confirm-card" role="alertdialog" aria-modal="true" aria-labelledby="confirm-msg">
       <p id="confirm-msg" class="confirm-msg"></p>
       <div class="step-nav">
         <button id="confirm-no" type="button" class="btn-prev">Abbrechen</button>
@@ -347,20 +218,11 @@
     </div>
   </div>
 
-  <!-- Standby: nach 5 Minuten ohne Beruehrung, ein Tipp schliesst ihn -->
-  <div id="standby" class="standby" role="button" aria-label="Standby. Tippen, um das Cockpit zu öffnen" hidden>
-    <div class="sb-head">
-      <h2 id="sb-month" class="sb-month"></h2>
-      <div class="sb-now"><span id="sb-temp" class="sb-temp"></span><span id="sb-time" class="sb-time"></span></div>
-    </div>
-    <div id="sb-grid" class="sb-grid"></div>
-  </div>
-
   <!-- Erinnerung (Banner oben, siehe reminders.js) -->
   <div id="reminder" class="reminder" role="status" aria-live="polite" hidden>
     <span id="rem-text" class="rem-text"></span>
-    <button id="rem-done" type="button" class="btn-ghost">Erledigt</button>
-    <button id="rem-ok" type="button" class="btn-gold-s">OK</button>
+    <button id="rem-done" type="button" class="btn soft">Erledigt</button>
+    <button id="rem-ok" type="button" class="btn">OK</button>
   </div>
 
   <!-- Nachtmodus -->
@@ -371,7 +233,6 @@
     </div>
   </div>
 
-</div>
 </div>
 <script type="module" src="app.js"></script>
 </body>
