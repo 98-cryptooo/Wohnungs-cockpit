@@ -79,7 +79,7 @@ export function errorMessage(kind) {
 
 class Stopped extends Error {}
 
-// opts: store, rpc, storage {load() -> {queue, since, quarantine}, save(...)}, clock, onStatus(status, info), nowFn,
+// opts: store, rpc, from() -> 'rik'|'melina'|'shared' (optional), storage {load() -> {queue, since, quarantine}, save(...)}, clock, onStatus(status, info), nowFn,
 //       schedule/cancel (setTimeout/clearTimeout), repeat/stopRepeat (setInterval/clearInterval)
 // Status: 'ok', 'syncing', 'offline', 'error', 'denied' (Zugang abgelehnt), 'off'
 export function createSync(opts) {
@@ -130,7 +130,10 @@ export function createSync(opts) {
   // Ein Stapel senden. Lehnt der Server mit 4xx ab: halbieren, bis der einzelne Eintrag feststeht, dann Quarantaene.
   async function pushBatch(list, items, alive) {
     try {
-      await rpc('hh_push', { p_list: list, p_items: items });
+      // Mit Absender (rik, melina, shared), damit der Server niemanden ueber die eigenen Eintraege benachrichtigt
+      const from = opts.from ? opts.from() : null;
+      if (from) await rpc('hh_push_from', { p_list: list, p_items: items, p_from: from });
+      else await rpc('hh_push', { p_list: list, p_items: items });
     } catch (e) {
       if (!alive()) throw new Stopped();
       if (e && e.kind === 'rejected') {

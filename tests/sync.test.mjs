@@ -35,8 +35,8 @@ function fakeServer(opts = {}) {
       });
       return res(200, rows);
     }
-    if (fn === 'hh_push') {
-      s.pushBatches.push({ list: a.p_list, n: a.p_items.length });
+    if (fn === 'hh_push' || fn === 'hh_push_from') {
+      s.pushBatches.push({ list: a.p_list, n: a.p_items.length, fn, from: a.p_from });
       // wie der echte Server: ein ungueltiger Eintrag lehnt die ganze Anfrage ab
       const max = a.p_list === 'recipes' ? 100000 : 20000;
       if (a.p_items.some((it) => String(it.id).length > 64 || (it.data && Buffer.byteLength(JSON.stringify(it.data)) > max))) return res(400, { message: 'item too large' });
@@ -60,7 +60,7 @@ function device(server, nowFn = Date.now, extra = {}) {
   const store = createStore({ initial: mem.saved || {}, persist: (snap) => { mem.saved = snap; }, clock, emit() {}, gen: () => 9000 + n++ });
   const make = (st) => {
     const rpc = createRpc({ code: server.code, key: server.key }, server.fetch(online), extra.rpcOpts || {});
-    const eng = createSync({ store: st, rpc, clock, nowFn, schedule: () => { mem.scheduled = (mem.scheduled || 0) + 1; return 1; }, cancel() {}, repeat: () => 1, stopRepeat() {},
+    const eng = createSync({ store: st, rpc, clock, nowFn, from: extra.from, schedule: () => { mem.scheduled = (mem.scheduled || 0) + 1; return 1; }, cancel() {}, repeat: () => 1, stopRepeat() {},
       onStatus: (x, info) => { mem.statuses.push([x, info.quarantined]); if (extra.throwInStatus) throw new Error('kaputt'); },
       storage: { load: () => normalizeMem(mem.sync), save: (x) => { mem.saves++; mem.sync = JSON.parse(JSON.stringify(x)); } } });
     eng.start(false); // ohne sofortigen Abgleich, ohne echte Timer
@@ -447,6 +447,20 @@ test('normalizeQueue berechnet Schluessel aus list|id neu', () => {
 test('mergeList: gleicher Inhalt in anderer Schluesselreihenfolge ist keine Aenderung', () => {
   const r = mergeList('shop', [{ at: 1, t: 'a', done: false, ts: 5 }], {}, [{ id: '1', data: { done: false, t: 'a', at: 1 }, ts: 5, deleted: false }], () => 1);
   assert.equal(r.changed, false);
+});
+
+test('Push mit Absender nutzt hh_push_from, ohne Absender hh_push (Partner-App-Verhalten)', async () => {
+  let t = 9_000_000;
+  const server = fakeServer({ now: () => t });
+  const A = device(server, () => t, { from: () => 'rik' });
+  A.store.write('shop', (l) => { l.push({ at: 1, t: 'Milch', done: false }); });
+  await A.sync.syncNow();
+  assert.deepEqual(server.pushBatches.map((b) => [b.fn, b.from]), [['hh_push_from', 'rik']]);
+  const server2 = fakeServer({ now: () => t });
+  const B = device(server2, () => t);
+  B.store.write('shop', (l) => { l.push({ at: 2, t: 'Brot', done: false }); });
+  await B.sync.syncNow();
+  assert.deepEqual(server2.pushBatches.map((b) => [b.fn, b.from]), [['hh_push', undefined]]);
 });
 
 for (const [name, fn] of tests) {

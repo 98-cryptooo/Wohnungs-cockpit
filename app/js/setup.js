@@ -7,6 +7,7 @@ import { hashCode } from './core.js';
 import { createRpc, createSync, probe, errorMessage } from './sync.js';
 import { askConfirm, isConfirmOpen } from './confirm.js';
 import { initSettingsUi, renderSettingsUi } from './settingsui.js';
+import { getMe, initNotifyUi, renderNotifyUi, refreshPush, stopPush } from './notify.js';
 
 const $ = (id) => document.getElementById(id);
 const LABEL = { ok: 'Verbunden', syncing: 'Gleicht ab', offline: 'Offline', error: 'Fehler', denied: 'Zugang abgelehnt', local: 'Nur lokal', demo: 'Demo' };
@@ -43,7 +44,7 @@ async function startEngine(creds, first) {
   stopCalendar();
   const hash = await hashCode(creds.code);
   const rpc = createRpc(creds, (url, init) => fetch(url, init));
-  const e = createSync({ store, rpc, storage: syncStorageFor(hash), clock, onStatus: showStatus, onOffset: saveClockOffset });
+  const e = createSync({ store, rpc, from: getMe, storage: syncStorageFor(hash), clock, onStatus: showStatus, onOffset: saveClockOffset });
   engine = e;
   lastInfo = e.info();
   if (first) e.enqueueAllLocal();
@@ -53,6 +54,7 @@ async function startEngine(creds, first) {
   setCalendar(cal);
   notify('cal'); // Cache sofort zeigen
   cal.start();
+  refreshPush();
 }
 
 // Probe-Pull, dann speichern und starten. Liefert {error} mit deutscher Meldung, {cancelled} oder {} bei Erfolg.
@@ -128,6 +130,8 @@ function openSettings() {
   }
   $('settings-text').textContent = text;
   renderSettingsUi(true);
+  $('push-msg').textContent = '';
+  renderNotifyUi();
   $('settings-sync').hidden = !connected;
   $('settings-off').hidden = !connected;
   $('settings-connect').hidden = connected;
@@ -147,6 +151,7 @@ async function disconnect() {
   const ok = await askConfirm('Verbindung trennen? Die Daten auf diesem Gerät werden gelöscht' +
     (unsent > 0 ? ' und ' + unsent + ' noch nicht gesendete Änderungen gehen verloren' : '') + '. Der Haushalt selbst bleibt unverändert.', 'Trennen');
   if (!ok) return;
+  await stopPush(); // braucht den Code noch, deshalb vor dem Loeschen
   if (engine) { engine.stop(); engine = null; }
   stopCalendar();
   clearCreds();
@@ -161,6 +166,7 @@ async function disconnect() {
 // ---- Verdrahtung ------------------------------------------------------------------------
 export function initSetup() {
   initSettingsUi();
+  initNotifyUi();
   document.addEventListener('cockpit:settings', openSettings);
   $('setup-form').addEventListener('submit', onSetupSubmit);
   $('setup-skip').addEventListener('click', () => { setSkipped(true); closeSetup(); showStatus('local'); });
