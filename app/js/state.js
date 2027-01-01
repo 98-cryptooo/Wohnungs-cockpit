@@ -3,6 +3,8 @@
 // Alle Aenderungen an den Listen laufen ueber write(). Der Sync (sync.js) haengt sich per setWriteHook() dran.
 // Alles hier ist Beispiel oder Nutzereingabe. Keine echten Personendaten, keine Schluessel.
 
+import { berlinNow } from './calendar.js';
+import { addDays, firstWeekday, firstMonthday } from './tasks.js';
 import { LISTS, createClock, createStore, normalizeList } from './core.js';
 export { LISTS };
 
@@ -12,6 +14,11 @@ const SESSION_KEY = 'wohnungs-cockpit.session';
 // Demo-Modus (?demo=1): Beispieldaten nur im Arbeitsspeicher. Es wird nichts gespeichert und nie etwas synchronisiert.
 // Ohne Demo startet die App mit leeren Listen.
 export const DEMO = new URLSearchParams(location.search).get('demo') === '1';
+
+// Jetzt. Im Demo-Modus laesst sich die Uhrzeit setzen (?demo=1&zeit=07:20), um jede Tageszeit ansehen zu koennen.
+const zeit = DEMO ? /^([01]\d|2[0-3]):([0-5]\d)$/.exec(new URLSearchParams(location.search).get('zeit') || '') : null;
+const shift = zeit ? new Date().setHours(+zeit[1], +zeit[2], 0, 0) - Date.now() : 0;
+export const nowDate = () => new Date(Date.now() + shift);
 
 let seq = 0;
 export function newId() {
@@ -26,7 +33,7 @@ const makeEmpty = () => ({ shop: [], recipes: [], tasks: [], cats: [] });
 // Beispieldaten, nur im Demo-Modus (Format wie in CLAUDE.md)
 // shop:    {t, done, at, doneAt?, q?, g?, u?, r?}
 // recipes: {id, name, url, steps[], servings, yieldText, time, image, ingredients[{q,t}], status, at}
-// tasks:   {id, text, who, done}
+// tasks:   siehe tasks.js
 // cats:    {id, done} fuer leave-* und rec-*, Essensplan {id: 'meal-...', rid}
 // ---------------------------------------------------------------------------
 function makeSample() {
@@ -86,15 +93,29 @@ function makeSample() {
     }
   ];
 
+  const T = berlinNow(nowDate()).date;
+  const D = (n) => addDays(T, n);
+  const nextWd = (wd) => firstWeekday(wd, D(1));
+  const log = (...l) => l.map(([n, by]) => ({ at: D(n), by, prev: D(n) }));
   const tasks = [
-    { id: 1, text: 'Bad putzen', who: 'Rik', done: true },
-    { id: 2, text: 'Staubsaugen', who: 'Melina', done: false },
-    { id: 3, text: 'Katzenklo komplett', who: 'Rik', done: false },
-    { id: 4, text: 'Bettwäsche wechseln', who: 'Melina', done: false },
-    { id: 5, text: 'Kühlschrank aufräumen', who: 'Beide', done: false }
-  ].map((x) => Object.assign({ ts: 0 }, x));
+    { text: 'Paket abholen', due: T, time: '18:00' },
+    { text: 'Bad putzen', every: 7, due: D(-1), log: log([-8, 'Rik'], [-15, 'Melina'], [-23, 'Rik']) },
+    { text: 'Staubsaugen', every: 4, due: T, log: log([-4, 'Melina']) },
+    { text: 'Fenster putzen', every: 28, due: D(-16), log: log([-44, 'Beide']) },
+    { text: 'Unterlagen sortieren', due: D(-3) },
+    { text: 'Pflanzen gießen', every: 3, due: D(3), log: [{ at: T, by: 'Melina', prev: T }] },
+    { text: 'Bettwäsche wechseln', every: 14, due: D(1), log: log([-13, 'Beide']) },
+    { text: 'Müll rausstellen', every: 7, fix: true, due: nextWd(2), log: [{ at: addDays(nextWd(2), -7), by: 'Rik', prev: addDays(nextWd(2), -7) }] },
+    { text: 'Kühlschrank aufräumen', every: 21, due: D(9) },
+    { text: 'Zählerstand ablesen', every: 'm', fix: true, dom: 1, due: firstMonthday(1, D(1)) },
+    { text: 'Wasserfilter bestellen' },
+    { text: 'Bilder aufhängen' },
+    { text: 'Katzen füttern', every: 1, due: T },
+    { text: 'Katzenklo', every: 1, due: T },
+    { text: 'Spülmaschine', every: 1, due: T }
+  ].map((x, i) => Object.assign({ id: i + 1, who: 'Beide', done: false, ts: 0 }, x));
 
-  const cats = [];
+  const cats = [['r2', 0], ['r3', 1], ['r2', 4]].map(([rid, n]) => ({ id: 'meal-' + D(n) + '-abend', rid, done: false, ts: 0 }));
 
   return { shop, recipes, tasks, cats };
 }
@@ -116,23 +137,18 @@ const SAMPLE_CAL = [
 
 export function calendarRaw(now) {
   if (!DEMO) return [];
-  const base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  return SAMPLE_CAL.map(([off, time, title]) => {
-    const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + off);
-    const iso = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-    return { date: iso, time, title, cal: 'Haushalt' };
-  });
+  const today = berlinNow(now).date;
+  return SAMPLE_CAL.map(([off, time, title], i) => ({ date: addDays(today, off), time, title, cal: i % 4 === 3 ? 'Studium' : 'Haushalt' }));
 }
 
 
-// Haltestelle als Beispiel (fiktiv): Linie, Richtung, Takt in Minuten, Versatz, Metro-Optik ja/nein.
-export const DEMO_STOP_NAME = 'Beispielstr.';
-export const DEMO_WALK_MINUTES = 4;
-const SAMPLE_DEPARTURES = [
-  { line: 'A1', dir: 'Richtung Zentrum', every: 10, offset: 3, metro: false },
-  { line: 'B2', dir: 'Endstation', every: 10, offset: 7, metro: true }
-];
-export const getDepartures = () => (DEMO ? SAMPLE_DEPARTURES : []);
+// Arbeitsweg als Beispiel (fiktiv), gleiche Form wie commuteRows(): nur morgens und bis zum Losgehen
+export function demoCommute(minutes) {
+  return [
+    { name: 'Melina', go: '7:42', until: 462, text: 'losgehen, an 8:21', late: false },
+    { name: 'Rik', go: '8:05', until: 485, text: '5 Min später, an 8:49', late: true }
+  ].filter((r) => minutes >= r.until - 90 && minutes < r.until);
+}
 
 // ---------------------------------------------------------------------------
 // Laden, Speichern, Uhr, Store
@@ -179,7 +195,7 @@ export const store = createStore({ initial, persist, clock, emit, gen: () => new
 export const data = store.data;
 
 // Fluechtiger Zustand der Oberflaeche, wird nicht gespeichert und nicht synchronisiert.
-export const ui = { open: null, cook: null, timer: null };
+export const ui = { open: null, cook: null, timers: [] };
 
 // Kochmodus (Rezept, Schritt, Portionen) und Timer ueberleben ein Neuladen (nur sessionStorage).
 function loadSession() {
@@ -188,12 +204,12 @@ function loadSession() {
     if (!isObj(o)) return;
     if (isObj(o.cook) && data.recipes.some((r) => r.id === o.cook.rid)) {
       ui.cook = { rid: String(o.cook.rid), step: Number(o.cook.step) || 0, servings: Number(o.cook.servings) || 1 };
-      if (isObj(o.timer) && Number(o.timer.endsAt) > 0) ui.timer = { endsAt: Number(o.timer.endsAt), total: Number(o.timer.total) || 0 };
+      if (Array.isArray(o.timers)) ui.timers = o.timers.filter((t) => isObj(t) && Number(t.endsAt) > 0).map((t) => ({ step: Number(t.step) || 0, endsAt: Number(t.endsAt), total: Number(t.total) || 0 }));
     }
   } catch (e) { /* ignorieren */ }
 }
 function saveSession() {
-  try { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ cook: ui.cook, timer: ui.timer })); } catch (e) { /* ignorieren */ }
+  try { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ cook: ui.cook, timers: ui.timers })); } catch (e) { /* ignorieren */ }
 }
 loadSession();
 
@@ -208,7 +224,7 @@ export function resetAll() { if (!DEMO) store.reset(makeEmpty()); }
 
 export function setUi(patch) {
   Object.assign(ui, patch);
-  if ('cook' in patch || 'timer' in patch) saveSession();
+  if ('cook' in patch || 'timers' in patch) saveSession();
   emit('ui');
 }
 

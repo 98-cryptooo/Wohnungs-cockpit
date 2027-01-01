@@ -90,6 +90,7 @@ export function buildCalendar(events, calendars, now) {
       const showCal = names.length > 1 && !!e.cal && e.cal !== names[0];
       return {
         day: diff === 0 ? 'Heute' : diff === 1 ? 'Morgen' : wd,
+        date: e.date, time: e.time || null, cal: e.cal || '',
         title: e.title, diff, soon: diff <= 1,
         past: diff === 0 && !!e.time && bn.minutes >= endMinutes(e),
         when: base + (showCal ? ' · ' + e.cal : ''),

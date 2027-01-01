@@ -1,6 +1,6 @@
 # Wohnungs-Cockpit
 
-Haushalts-Cockpit für zwei Personen, Hauptgerät iPad Air quer (drei Spalten, ohne Scrollen), auf dem Telefon eine Spalte mit Scrollen. Dunkel und edel. Responsive über Media-Queries in `app/styles.css`, keine feste Skalierung mehr.
+Haushalts-Cockpit für zwei Personen. Hauptgerät iPad Air quer (links Heute ohne Scrollen, rechts der gewählte Bereich), dazu iPad hoch, iPhone und Mac. Tags hell, abends dunkel (`app/js/light.js`). Das Gerät steht als `data-dev` (phone, padp, pad, mac, macw) an `#stage` (`app/js/device.js`), die Größen dazu in `app/styles.css`.
 
 Persönliche Angaben (Namen, Ort, Konten, Absprachen) stehen in `CLAUDE.local.md`. Diese Datei ist nicht im Repo.
 
@@ -15,7 +15,8 @@ Persönliche Angaben (Namen, Ort, Konten, Absprachen) stehen in `CLAUDE.local.md
 - Das Repo ist öffentlich. Nie Haushaltscode, Schlüssel, Kalender-Links, Orte, Namen oder echte Termine committen. Der Pre-Commit-Schutz in `.githooks/` fängt Geheimnisse ab (`git config core.hooksPath .githooks`).
 
 ## Stand
-- `design/cockpit-entwurf.dc.html` ist der freigegebene Design-Entwurf (Format Design Component) mit erfundenen Beispieldaten. Er ist die Vorlage, nicht die App.
+- Seit 4.0 gelten `docs/SPEC-4.0.md` und `design/cockpit-4.0-prototyp.html`. `design/cockpit-entwurf.dc.html` ist der alte Entwurf bis 3.12.
+- Ausprobieren ohne echte Daten: `?demo=1&zeit=07:10&night=aus`, mit `&touch=1` wie auf iPad und iPhone.
 - Die App liegt in `app/` (PWA, statisch, ohne Build). Tests: `node tests/<name>.test.mjs`.
 
 ## Backend: Supabase-Projekt "Haushalt"
@@ -28,14 +29,18 @@ Persönliche Angaben (Namen, Ort, Konten, Absprachen) stehen in `CLAUDE.local.md
 - Edge Function `notify` (verify_jwt aus, prüft selbst den Haushaltscode): Web Push. Aktionen key, subscribe, unsubscribe, test; fanout kommt von `hh_push_from` über pg_net bei neuen Einträgen in shop, tasks, recipes und Essensplan. Nicht an die Person, die eingetragen hat. Quelle in `supabase/functions/notify`, Texte in `message.js`.
 
 ## Ortsangaben
-Wetterort, Haltestelle, Linien, Richtungen und Fußweg stehen nie im Repo, sondern in den Geräte-Einstellungen der App (localStorage).
+Wetterort, Haltestelle zu Hause, Fußweg sowie Ziel, Ankunftszeit und Arbeitstage beider Personen stehen nie im Repo, sondern in den Geräte-Einstellungen der App (localStorage).
 
 ## Datenformat
 - `shop`: `{t, done, at, doneAt?, q?, g?, u?, r?}`. t = Name, q = Menge, g = Gruppe, u = Rezept-Link, r = Rezept-ID.
 - `recipes`: `{name, url, steps[], servings, yieldText, time, image, ingredients[{q,t}], status: list|today|saved, at, fav?, cat?}`. fav und cat nur im Cockpit gesetzt, die Partner-App behält sie.
-- `tasks` (nur Cockpit, die Partner-App gleicht diese Liste nicht ab): `{id, text, who, done, today?, note?, every?, due?, time?, remind?, log?[{at, by, prev}], doneAt?}`. every = Tage oder 'm', gesetzt = wiederkehrend. Logik in `app/js/tasks.js`.
+- `tasks` (nur Cockpit, die Partner-App gleicht diese Liste nicht ab): `{id, text, who, done, today?, note?, every?, due?, time?, remind?, log?[{at, by, prev}], doneAt?, fix?, dom?, moved?, doneBy?}`. every = Tage oder 'm', gesetzt = wiederkehrend, 1 = Jeden Tag. fix = fester Tag, dom = Tag im Monat, moved = einmalig verschoben auf, doneBy = wer Einmaliges erledigt hat. Logik in `app/js/tasks.js`.
 - `cats` (nur Cockpit): Zustände `leave-*`, `rec-*` und Essensplan `{id: 'meal-JJJJ-MM-TT-mittag|abend', rid}`. Logik in `app/js/meals.js`.
 - Gruppierung im Cockpit: Allgemein und Rezepte zu Lebensmittelmarkt (Rezepte als Untergruppe), Drogerie zu Drogerie, alles andere zu Andere.
 
-## Kacheln
-Uhr mit Heute-Bereich und Wetter, Essen (Plan für 7 Tage, Zutaten einkaufen), Kalender (live), Diese Woche als Putzplan (wiederkehrend ab Erledigung, wer hat erledigt, Verlauf, überfällig, Planen-Dialog), Heute zu tun (inkl. Fälligem), Erinnerungen als Banner mit Ton, Einkauf (synchron, Artikel hinzufügen, nach Laden und Rezept, Rezepte einklappbar), Bus (Linien und Fußweg aus den Einstellungen). Kochmodus mit Schritten, Timer und Portionen, Rezeptsammlung mit Favoriten, Kategorien und Rezept anlegen (Link-Import über r.jina.ai, Screenshots mit Tesseract auf dem Gerät). Nachtmodus 22 bis 6 Uhr mit Pixel-Shift.
+## Aufbau
+- Heute (`today.js`): Tag und Wetter, Arbeitsweg morgens (`commute.js`), nächster Termin, fällige Aufgaben, Jeden Tag, Abendessen mit Kochen, Beim Gehen.
+- Bereiche (`views.js`): Übersicht (nächste Tage, Einkauf), Kalender (fünf Wochen und Tagesfenster), Haushalt (Als Nächstes, Irgendwann), Essen (`mealsui.js`), Einkauf (`shopui.js`, nach Laden und Rezept).
+- Fenster laufen alle über `sheet.js` (`registerSheet`, `openOverlay`), am iPhone als Bogen von unten.
+- Aufgaben: Einmal, Alle paar Tage (zählt ab Erledigung), Fester Tag. Ein Tipp hakt ab, 6 Sekunden Person oder Rückgängig. Logik `tasks.js`, Anzeige `tasksui.js`.
+- Dazu Kochmodus mit Timer und Portionen, Rezeptsammlung mit Import (r.jina.ai, Tesseract), Erinnerungen als Banner mit Ton, Nachtuhr 22 bis 6 Uhr. Nach 5 Minuten ohne Berührung geht die App zurück zu Heute und Übersicht.

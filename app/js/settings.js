@@ -1,4 +1,4 @@
-// Orts-Einstellungen: Wetterort, Haltestelle, Linien, Richtungen, Fussweg.
+// Geraete-Einstellungen: hell oder dunkel, Wetterort, Haltestelle, Fussweg, Arbeitsweg beider Personen.
 // Nur auf dem Geraet (localStorage 'wohnungs-cockpit.cfg'), nie im Repo und nicht beim Haushaltscode.
 // Bleiben beim Trennen vom Haushalt erhalten. Alles wird beim Lesen geprueft (der Speicher ist unvertraut).
 import { TRANSIT } from './config.js';
@@ -16,23 +16,15 @@ export function clampWalk(v) {
   return Math.min(30, Math.max(1, n));
 }
 
-// "136, M36" -> ['136', 'M36'] (hoechstens 10, je 10 Zeichen, ohne Duplikate)
-export function parseList(text, maxItems, maxLen) {
-  const out = [];
-  String(text == null ? '' : text).split(',').forEach((x) => {
-    const t = x.trim().slice(0, maxLen);
-    if (t && !out.some((o) => o.toLowerCase() === t.toLowerCase())) out.push(t);
-  });
-  return out.slice(0, maxItems);
-}
-export const parseLines = (text) => parseList(text, 10, 10);
-export const parseKeywords = (text) => parseList(text, 5, 40);
-
-export const DEFAULTS = Object.freeze({ weather: null, transit: { stopId: '', stopName: '', lines: [], directions: {}, walkMinutes: TRANSIT.walkMinutes } });
+const PERSONS = ['rik', 'melina'];
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const stopId = (v) => { const id = String(v == null ? '' : v).trim(); return /^\d{1,20}$/.test(id) ? id : ''; };
+const noCommute = () => ({ toId: '', toName: '', arrive: '', days: [1, 2, 3, 4, 5] }); // 0 = Sonntag
+export const LOOKS = ['auto', 'light', 'dark'];
 
 // Beliebige Eingabe in eine gueltige Einstellung umwandeln. Nie ein Wurf.
 export function validateSettings(raw) {
-  const out = { weather: null, transit: { stopId: '', stopName: '', lines: [], directions: {}, walkMinutes: TRANSIT.walkMinutes } };
+  const out = { look: 'auto', weather: null, transit: { stopId: '', stopName: '', walkMinutes: TRANSIT.walkMinutes }, commute: { rik: noCommute(), melina: noCommute() } };
   if (!isObj(raw)) return out;
   const w = raw.weather;
   if (isObj(w)) {
@@ -45,25 +37,26 @@ export function validateSettings(raw) {
   }
   const t = raw.transit;
   if (isObj(t)) {
-    const id = String(t.stopId == null ? '' : t.stopId).trim();
-    if (/^\d{1,20}$/.test(id)) { out.transit.stopId = id; out.transit.stopName = cut(t.stopName, 80); }
-    const lines = Array.isArray(t.lines) ? t.lines.map((l) => cut(l, 10)).filter(Boolean) : [];
-    out.transit.lines = lines.filter((l, i) => lines.findIndex((x) => x.toLowerCase() === l.toLowerCase()) === i).slice(0, 10);
-    if (isObj(t.directions)) {
-      out.transit.lines.forEach((l) => {
-        const key = Object.keys(t.directions).find((k) => k.toLowerCase() === l.toLowerCase());
-        const words = key && Array.isArray(t.directions[key]) ? t.directions[key].map((x) => cut(x, 40)).filter(Boolean).slice(0, 5) : [];
-        if (words.length) out.transit.directions[l] = words;
-      });
-    }
+    out.transit.stopId = stopId(t.stopId);
+    if (out.transit.stopId) out.transit.stopName = cut(t.stopName, 80);
     out.transit.walkMinutes = clampWalk(t.walkMinutes == null ? TRANSIT.walkMinutes : t.walkMinutes);
   }
+  if (LOOKS.includes(raw.look)) out.look = raw.look;
+  PERSONS.forEach((p) => {
+    const c = isObj(raw.commute) ? raw.commute[p] : null;
+    if (!isObj(c)) return;
+    const o = out.commute[p];
+    o.toId = stopId(c.toId);
+    if (o.toId) o.toName = cut(c.toName, 80);
+    if (TIME_RE.test(c.arrive)) o.arrive = c.arrive;
+    if (Array.isArray(c.days)) o.days = [1, 2, 3, 4, 5, 6, 0].filter((d) => c.days.includes(d));
+  });
   return out;
 }
 
-// Cache-Schluessel enthalten Ort bzw. Haltestelle, damit nach einer Aenderung keine alten Werte erscheinen.
+// Cache-Schluessel enthalten Ort bzw. Strecke, damit nach einer Aenderung keine alten Werte erscheinen.
 export const weatherCacheKey = (loc) => 'wohnungs-cockpit.weather.' + loc.latitude + '_' + loc.longitude;
-export const transitCacheKey = (stopId) => 'wohnungs-cockpit.transit.' + stopId;
+export const commuteCacheKey = (home, c) => 'wohnungs-cockpit.commute.' + [home.stopId, c.toId, c.arrive.replace(':', '')].join('_');
 
 function browserStorage() {
   return {
@@ -73,13 +66,13 @@ function browserStorage() {
       // Alte Cache-Staende mit Ortsbezug ebenfalls entfernen
       try {
         const del = [];
-        for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && (k.indexOf('wohnungs-cockpit.weather') === 0 || k.indexOf('wohnungs-cockpit.transit') === 0)) del.push(k); }
+        for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && (k.indexOf('wohnungs-cockpit.weather') === 0 || k.indexOf('wohnungs-cockpit.transit') === 0 || k.indexOf('wohnungs-cockpit.commute') === 0)) del.push(k); }
         del.forEach((k) => localStorage.removeItem(k));
       } catch (e) { /* ignorieren */ } }
   };
 }
 
-// storage: {load(), save(x), clear()}. Liefert {get, setWeather, setTransit, clear, subscribe}.
+// storage: {load(), save(x), clear()}. Liefert {get, setLook, setWeather, setTransit, setCommute, clear, subscribe}.
 export function createSettings(storage) {
   let cur = validateSettings(storage.load());
   const listeners = new Set();
@@ -87,8 +80,10 @@ export function createSettings(storage) {
   const commit = (next) => { cur = validateSettings(next); storage.save(cur); notify(); };
   return {
     get: () => cur,
-    setWeather: (loc) => commit({ weather: loc, transit: cur.transit }),
-    setTransit: (patch) => commit({ weather: cur.weather, transit: Object.assign({}, cur.transit, patch) }),
+    setLook: (look) => commit(Object.assign({}, cur, { look })),
+    setWeather: (loc) => commit(Object.assign({}, cur, { weather: loc })),
+    setTransit: (patch) => commit(Object.assign({}, cur, { transit: Object.assign({}, cur.transit, patch) })),
+    setCommute: (who, patch) => commit(Object.assign({}, cur, { commute: Object.assign({}, cur.commute, { [who]: Object.assign({}, cur.commute[who], patch) }) })),
     clear: () => { storage.clear(); cur = validateSettings(null); notify(); },
     subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); }
   };

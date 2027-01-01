@@ -1,4 +1,4 @@
-// Startet Wetter und Bus (kein Zugang noetig, daher nicht an den Haushaltscode gebunden).
+// Startet Wetter und Arbeitsweg (kein Zugang noetig, daher nicht an den Haushaltscode gebunden).
 // Wird im Demo-Modus nie aufgerufen. Orte kommen aus den Einstellungen auf dem Geraet (settings.js).
 import { notify } from './state.js';
 import { settings } from './settings.js';
@@ -6,7 +6,7 @@ import { isNight } from './night.js';
 import { createLive } from './liveCore.js';
 
 // Alte Schluessel aus frueheren Staenden aufraeumen
-try { localStorage.removeItem('wohnungs-cockpit.weather'); localStorage.removeItem('wohnungs-cockpit.transit'); } catch (e) { /* ignorieren */ }
+try { localStorage.removeItem('wohnungs-cockpit.weather'); localStorage.removeItem('wohnungs-cockpit.transit'); localStorage.removeItem('wohnungs-cockpit.min'); } catch (e) { /* ignorieren */ }
 
 function storageFor(key) {
   return {

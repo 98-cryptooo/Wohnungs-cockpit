@@ -84,6 +84,12 @@ test('Portionen: Platz merkt sich n, ohne n gilt das Rezept, doppelt geplant wir
   assert.deepEqual(plannedServings(l, [rec], planDays('2026-11-24', 7)), { r9: 5 });
 });
 
+test('Mengen: Gewicht und Volumen genau, auch mit Bruchzeichen, Stueck auf Halbe', () => {
+  const s = (q, want) => scaledIngredients({ servings: 1, ingredients: [{ q, t: 'X' }] }, want)[0].q;
+  assert.deepEqual([s('¼ l', 1.5), s('¾ kg', 0.5), s('1 ½ kg', 1.5), s('400 g', 1.25)], ['0,38 l', '0,38 kg', '2,25 kg', '500 g']);
+  assert.deepEqual([s('1', 2.25), s('2 Stück', 1.25), s('½ Bund', 2)], ['2 ½', '2 ½ Stück', '1 Bund']);
+});
+
 test('Einkauf rechnet Mengen auf die gewuenschten Portionen um, auch Menge im Namen', () => {
   const rec = { id: 'r8', name: 'Hähnchenpfanne', servings: 2, ingredients: [{ q: '', t: 'Champignons (300 g)' }, { q: '', t: 'Sesamöl (2 TL (14 ml))' }, { q: '1', t: 'Zwiebel' }, { q: '', t: 'Salz' }] };
   let n = 0;
@@ -91,7 +97,7 @@ test('Einkauf rechnet Mengen auf die gewuenschten Portionen um, auch Menge im Na
   assert.deepEqual(items.map((i) => [i.q, i.t]), [['600 g', 'Champignons'], ['4 TL (28 ml)', 'Sesamöl'], ['2', 'Zwiebel'], [undefined, 'Salz']]);
   // ohne want: Originalmengen, aber sauber getrennt
   assert.equal(shoppingFor([], [rec], () => n++)[0].q, '300 g');
-  assert.deepEqual(scaledIngredients(rec, 1)[2], { q: '0,5', t: 'Zwiebel' });
+  assert.deepEqual(scaledIngredients(rec, 1)[2], { q: '½', t: 'Zwiebel' });
 });
 
 test('Offene Posten werden umgerechnet, abgehakte und fremde bleiben', () => {

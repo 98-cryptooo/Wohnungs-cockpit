@@ -147,10 +147,10 @@ export async function renderNotifyUi() {
   document.querySelectorAll('#push-me [data-me]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.me === me ? 'true' : 'false'));
   const support = pushSupport();
   const connected = !!getCreds();
-  const sub = support === 'ok' ? await currentSub() : null;
+  const sub = connected && support === 'ok' ? await currentSub() : null;
   const on = !!sub && Notification.permission === 'granted';
   let text;
-  if (!connected) text = 'Zuerst das Cockpit mit dem Haushalt verbinden.';
+  if (!connected) text = 'Erst möglich, wenn das Cockpit mit dem Haushalt verbunden ist.';
   else if (support === 'install') text = 'Auf dem iPhone geht das nur in der App vom Home-Bildschirm: in Safari auf Teilen tippen, dann "Zum Home-Bildschirm", die App von dort öffnen und hier einschalten.';
   else if (support === 'none') text = 'Dieser Browser kann keine Benachrichtigungen empfangen.';
   else if (!me) text = 'Bitte zuerst wählen, wer dieses Gerät nutzt. Dieses Gerät bekommt nie die eigenen Einträge gemeldet.';

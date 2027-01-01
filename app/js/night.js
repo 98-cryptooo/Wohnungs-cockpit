@@ -1,7 +1,7 @@
 // Nachtmodus: 22 bis 6 Uhr dunkle Uhr mit Pixel-Shift gegen Einbrennen.
 // Per URL erzwingbar: ?night=an oder ?night=aus, sonst automatisch.
 // Tippen auf den Nachtbildschirm zeigt fuer 2 Minuten den Tagmodus.
-import { computeCal, currentWeather } from './render.js';
+import { computeCal, currentWeather } from './info.js';
 import { pad } from './util.js';
 
 const $ = (id) => document.getElementById(id);
@@ -24,9 +24,9 @@ export function renderNight(now) {
   $('night-time').textContent = pad(now.getHours()) + ':' + pad(now.getMinutes());
   const w = currentWeather(now);
   const parts = [];
-  if (next) parts.push(next.when + ' ' + next.title);
+  if (next) parts.push(next.day + (next.time ? ' ' + next.time : '') + ' ' + next.title);
   if (w) parts.push(w.temp);
-  $('night-line').textContent = parts.join(' · ');
+  $('night-line').textContent = parts.join(', ');
   // Pixel-Shift: jede Minute ein anderer Versatz (Minute modulo 5), bis 24 px waagerecht und 16 px senkrecht.
   const shift = (now.getMinutes() % 5) - 2;
   $('night-shift').style.setProperty('transform', 'translate(' + shift * 12 + 'px, ' + shift * -8 + 'px)');

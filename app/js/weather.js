@@ -24,6 +24,7 @@ export function describeCode(code) {
 }
 
 const rnd = (n) => { const r = Math.round(n); return r === 0 ? 0 : r; }; // kein "-0"
+const HOUR_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
 // Antwort von Open-Meteo pruefen und verschlanken. Liefert null, wenn sie unbrauchbar ist.
@@ -40,14 +41,21 @@ export function sanitizeWeather(raw) {
       }
     });
   }
-  return { temp: cur.temperature_2m, feels: isNum(cur.apparent_temperature) ? cur.apparent_temperature : null, code: cur.weather_code, daily };
+  // Stunden nur fuer "ab 17 Uhr Regen": [{date, hour, code}]
+  const hourly = [];
+  const h = raw.hourly;
+  if (h && Array.isArray(h.time) && Array.isArray(h.weather_code)) {
+    h.time.slice(0, 48).forEach((t, i) => { if (typeof t === 'string' && HOUR_RE.test(t) && isNum(h.weather_code[i])) hourly.push({ date: t.slice(0, 10), hour: +t.slice(11, 13), code: h.weather_code[i] }); });
+  }
+  return { temp: cur.temperature_2m, feels: isNum(cur.apparent_temperature) ? cur.apparent_temperature : null, code: cur.weather_code, daily, hourly };
 }
 
 // Cache: die schon bereinigte, schlanke Form noch einmal pruefen.
 export function sanitizeCachedWeather(d) {
   if (!d || typeof d !== 'object' || !isNum(d.temp) || !isNum(d.code)) return null;
   const daily = Array.isArray(d.daily) ? d.daily.filter((x) => x && typeof x.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && isNum(x.code) && isNum(x.max)).slice(0, 8).map((x) => ({ date: x.date, code: x.code, max: x.max })) : [];
-  return { temp: d.temp, feels: isNum(d.feels) ? d.feels : null, code: d.code, daily };
+  const hourly = Array.isArray(d.hourly) ? d.hourly.filter((x) => x && typeof x.date === 'string' && isNum(x.hour) && isNum(x.code)).slice(0, 48).map((x) => ({ date: x.date, hour: x.hour, code: x.code })) : [];
+  return { temp: d.temp, feels: isNum(d.feels) ? d.feels : null, code: d.code, daily, hourly };
 }
 
 // Fuer die Anzeige: {temp: '6°', cond: 'Bewölkt', feels: 'gefühlt 3°', icon, forecast: 'Mi 7° Regen · ...'}
@@ -63,10 +71,26 @@ export function buildWeather(w, now) {
   return { temp: rnd(w.temp) + '°', cond: info.text, feels: w.feels == null ? '' : 'gefühlt ' + rnd(w.feels) + '°', icon: info.icon, forecast };
 }
 
+// Eine Zeile fuer Heute: "6 Grad, ab 17 Uhr Regen", "3 Grad, Regen", "2 Grad, mittags 6" oder "9 Grad, bewölkt"
+const WET = ['rain', 'snow', 'thunder'];
+export function weatherLine(w, now) {
+  if (!w) return '';
+  const b = berlinNow(now);
+  const hour = Math.floor(b.minutes / 60);
+  const info = describeCode(w.code);
+  const head = rnd(w.temp) + ' Grad';
+  if (WET.includes(info.icon)) return head + ', ' + info.short;
+  const next = (w.hourly || []).find((h) => h.date === b.date && h.hour > hour && WET.includes(describeCode(h.code).icon));
+  if (next) return head + ', ab ' + next.hour + ' Uhr ' + describeCode(next.code).short;
+  const today = w.daily.find((d) => d.date === b.date);
+  if (hour < 11 && today && rnd(today.max) - rnd(w.temp) >= 2) return head + ', mittags ' + rnd(today.max);
+  return head + ', ' + info.text.charAt(0).toLowerCase() + info.text.slice(1);
+}
+
 export function weatherUrl(loc) {
   const p = new URLSearchParams({
     latitude: String(loc.latitude), longitude: String(loc.longitude),
-    current: 'temperature_2m,apparent_temperature,weather_code', daily: 'weather_code,temperature_2m_max',
+    current: 'temperature_2m,apparent_temperature,weather_code', daily: 'weather_code,temperature_2m_max', hourly: 'weather_code',
     timezone: WEATHER.timezone, forecast_days: '4'
   });
   return 'https://api.open-meteo.com/v1/forecast?' + p.toString();
@@ -92,15 +116,11 @@ export function createWeather(opts) {
 export function demoWeather(now) {
   const b = berlinNow(now).date.split('-').map(Number);
   const day = (n) => { const d = new Date(Date.UTC(b[0], b[1] - 1, b[2] + n)); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0'); };
-  return { temp: 6, feels: 3, code: 3, daily: [{ date: day(0), code: 3, max: 7 }, { date: day(1), code: 63, max: 7 }, { date: day(2), code: 3, max: 5 }, { date: day(3), code: 0, max: 4 }] };
+  return { temp: 6, feels: 3, code: 3, daily: [{ date: day(0), code: 3, max: 7 }, { date: day(1), code: 63, max: 7 }, { date: day(2), code: 3, max: 5 }, { date: day(3), code: 0, max: 4 }], hourly: [{ date: day(0), hour: 17, code: 61 }, { date: day(0), hour: 18, code: 63 }] };
 }
 
-// Werte fuer die Anzeige (hoechstens 3 Stunden alt) und Text, wenn es keine gibt.
+// Werte fuer die Anzeige (hoechstens 3 Stunden alt).
 export function usableWeather(state, nowMs) { return usableData(state, nowMs, MAX_AGE.weatherMs); }
-export function weatherMessage(state, hasLocation = true) {
-  if (!hasLocation) return 'Ort in den Einstellungen wählen';
-  return state.status === 'idle' || state.status === 'none' ? 'Wetter lädt' : 'Wetter nicht verfügbar';
-}
 
 // Gemeinsamer Zugriff fuer die Anzeige
 let current = null;

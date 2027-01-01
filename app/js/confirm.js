@@ -3,17 +3,18 @@ const $ = (id) => document.getElementById(id);
 let resolver = null;
 let previous = null;
 let inertBefore = {};
-const BEHIND = ['day', 'focus', 'overlay', 'cook', 'settings', 'setup'];
+const BEHIND = ['day', 'overlay', 'cook', 'settings', 'setup'];
 
 export function isConfirmOpen() { return resolver !== null; }
 
-export function askConfirm(message, yesLabel) {
+export function askConfirm(message, yesLabel, noLabel) {
   if (resolver) finish(false);
   return new Promise((resolve) => {
     resolver = resolve;
     previous = document.activeElement;
     $('confirm-msg').textContent = message;
     $('confirm-yes').textContent = yesLabel || 'Ja';
+    $('confirm-no').textContent = noLabel || 'Abbrechen';
     inertBefore = {};
     BEHIND.forEach((id) => { inertBefore[id] = $(id).inert; $(id).inert = true; });
     $('confirm').hidden = false;
