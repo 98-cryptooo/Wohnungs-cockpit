@@ -3,10 +3,10 @@ import { data, write, newId, nowDate } from './state.js';
 import { el, button, icon, byFk } from './util.js';
 import { berlinNow } from './calendar.js';
 import { askConfirm } from './confirm.js';
-import { registerSheet, openOverlay, closeOverlay, setTitle, redrawSheet } from './sheet.js';
+import { registerSheet, openOverlay, closeOverlay, setTitle, redrawSheet, markClean } from './sheet.js';
 import { spring, reduced } from './spring.js';
 import {
-  WHO, REMIND_OPTIONS, DAYS, kindOf, isRecurring, isDaily, isDate, dayFor, isDue, doneToday, doneBy, isMissed, statusText, rhythm, shortDate,
+  WHO, REMIND_OPTIONS, DAYS, kindOf, isRecurring, isDaily, isDate, dayFor, curDay, isDue, doneToday, doneBy, isMissed, statusText, rhythm, shortDate,
   planLists, doneOnce, newTask, applyPlan, complete, undo, skip, postpone, setDoneBy, addDays, firstWeekday, firstMonthday, weekday
 } from './tasks.js';
 
@@ -20,7 +20,16 @@ const fresh = new Map(); // id -> Timer
 let onFreshEnd = () => {};
 export const setFreshListener = (fn) => { onFreshEnd = fn; };
 function drop(id) { clearTimeout(fresh.get(String(id))); fresh.delete(String(id)); }
-function keep(id) { drop(id); fresh.set(String(id), setTimeout(() => { fresh.delete(String(id)); onFreshEnd(); }, FRESH_MS)); }
+function keep(id) { drop(id); fresh.set(String(id), setTimeout(() => {
+  // Die Zeile geht gleich weg: wer per Tastatur darauf steht, landet auf der naechsten
+  const a = document.activeElement;
+  const row = a && a.dataset && String(a.dataset.fk || '').endsWith(String(id)) ? a.closest('.row') : null;
+  const near = row && [row.nextElementSibling, row.previousElementSibling].map((x) => x && x.querySelector('.ring')).find(Boolean);
+  fresh.delete(String(id));
+  onFreshEnd();
+  const n = near && byFk(near.dataset.fk);
+  if (n) n.focus({ preventScroll: true });
+}, FRESH_MS)); }
 export const lists = () => planLists(data.tasks, now(), new Set(fresh.keys()));
 
 export function completeTask(id) {
@@ -30,12 +39,36 @@ export function completeTask(id) {
   if (!isDaily(t)) keep(id);
   change(id, (y) => complete(y, 'Beide', d));
 }
-function undoTask(id) { drop(id); change(id, undo); }
+// Nur was eben oder heute erledigt wurde: sonst naehme ein doppelter Tipp den Eintrag davor mit
+function undoTask(id) {
+  const t = find(data.tasks, id);
+  const ok = t && (fresh.has(String(id)) || doneToday(t, now().date) || (!isRecurring(t) && t.done));
+  drop(id);
+  if (ok) change(id, undo);
+}
 function toggle(t, fk) {
   const d = now().date;
   if (doneToday(t, d) || (!isRecurring(t) && t.done)) undoTask(t.id); else completeTask(t.id);
   const i = byFk(fk) && byFk(fk).querySelector('i');
   if (i && !reduced.matches) { const p = spring(70, (x) => { i.style.transform = 'scale(' + x / 100 + ')'; }); p.set(70); p.to(100, { response: 0.3 }); }
+}
+
+// ---- Verschoben oder ausgelassen: 6 Sekunden Meldung mit Rueckgaengig -----------------------------------------------
+let snackTimer = null;
+function hideSnack() { clearTimeout(snackTimer); document.getElementById('snack').hidden = true; }
+function move(id, fn, text) {
+  const t = find(data.tasks, id);
+  if (!t) return;
+  const before = { due: t.due, moved: t.moved, today: t.today };
+  change(id, fn);
+  const bar = document.getElementById('snack');
+  bar.replaceChildren(el('span', null, t.text + ' ' + text), button('link', 'Rückgängig', () => {
+    hideSnack();
+    change(id, (y) => Object.entries(before).forEach(([k, v]) => { if (v === undefined) delete y[k]; else y[k] = v; }));
+  }, 'Rückgängig: ' + t.text));
+  bar.hidden = false;
+  clearTimeout(snackTimer);
+  snackTimer = setTimeout(hideSnack, FRESH_MS);
 }
 
 // ---- Bausteine -----------------------------------------------------------------------------------------------------
@@ -72,7 +105,7 @@ export function taskRow(t, where) {
   const isFresh = done && fresh.has(String(t.id));
   const home = where === 'h-';
   const late = isMissed(t, n);
-  const day = dayFor(t);
+  const day = curDay(t, n.date);
   let hint = '';
   if (!done && home) hint = (statusText(t, n) || (day && day > n.date ? shortDate(day, n.date) : '')).replace('am ', '');
   else if (!done && (late || (t.time && day === n.date))) hint = statusText(t, n);
@@ -84,7 +117,7 @@ export function taskRow(t, where) {
   if (isFresh) {
     const u = button('link', 'Rückgängig', () => undoTask(t.id), 'Rückgängig: ' + t.text, where + 'u' + t.id);
     u.dataset.row = where + t.id;
-    row.append(box('undo', ...whoButtons(t, where, () => keep(t.id)), u));
+    row.append(box('undo', el('span', 'ask', 'Wer?'), ...whoButtons(t, where, () => keep(t.id)), u));
   } else if (hint) row.append(el('span', 'hint' + (late ? ' late' : ''), hint));
   return row;
 }
@@ -99,7 +132,7 @@ function buildDetail(body, id) {
   const n = now();
   const today = doneToday(t, n.date);
   const over = !isRecurring(t) && t.done;
-  const day = dayFor(t);
+  const day = curDay(t, n.date);
   const act = (fn) => () => { const y = find(data.tasks, id); closeOverlay(); if (y) fn(); };
   const st = today ? 'heute erledigt' : over ? 'erledigt' + (isDate(t.doneAt) ? ' am ' + shortDate(t.doneAt, n.date) : '')
     : isDue(t, n.date) && !statusText(t, n) ? (day === n.date || !day ? 'heute dran' : 'seit ' + shortDate(day, n.date)) : statusText(t, n);
@@ -111,9 +144,9 @@ function buildDetail(body, id) {
   } else {
     const acts = box('acts', button('btn wide', 'Erledigt', act(() => completeTask(id)), null, 'd-ok'));
     const later = day || t.today
-      ? button('btn soft', day && day > n.date ? 'Einen Tag später' : 'Morgen', act(() => change(id, (y) => postpone(y, n.date))), null, 'd-later')
+      ? button('btn soft', day && day > n.date ? 'Einen Tag später' : 'Morgen', act(() => move(id, (y) => postpone(y, n.date), day && day > n.date ? 'kommt einen Tag später.' : 'ist auf morgen verschoben.')), null, 'd-later')
       : button('btn soft', 'Heute machen', act(() => change(id, (y) => applyPlan(y, { due: n.date }, n.date))), null, 'd-today');
-    if (isDaily(t)) { /* Jeden Tag: nichts zu verschieben */ } else if (isRecurring(t)) acts.append(later, button('btn soft', 'Auslassen', act(() => change(id, (y) => skip(y, n.date))), null, 'd-skip'));
+    if (isDaily(t)) { /* Jeden Tag: nichts zu verschieben */ } else if (isRecurring(t)) acts.append(later, button('btn soft', 'Auslassen', act(() => move(id, (y) => skip(y, n.date), 'ist ausgelassen.')), null, 'd-skip'));
     else { later.classList.add('wide'); acts.append(later); }
     out.push(acts);
   }
@@ -132,19 +165,20 @@ function buildDetail(body, id) {
 }
 
 // ---- Neu und Bearbeiten ----------------------------------------------------------------------------------------------
-const STORES = [['Allgemein', 'Lebensmittel'], ['Drogerie', 'Drogerie'], ['Andere', 'Andere'], ['Katzen', 'Katzen']];
+const STORES = [['Allgemein', 'Supermarkt'], ['Drogerie', 'Drogerie'], ['Andere', 'Andere']]; // wie die Karten im Einkauf
 let addTo = 'home'; // wo Neu zuerst hinlegt, je nach offenem Bereich
 export function openNew(where) { addTo = where; openOverlay('new'); }
 
 function formOf(t) {
   const d = now().date;
   const k = t ? kindOf(t) : 'once';
-  const day = t ? dayFor(t) : d;
+  const own = t ? dayFor(t) : d;
+  const day = own && own < d ? d : own; // laengst faellig heisst: heute
   const due = t && isDate(t.due) ? t.due : d;
   return {
     where: t ? 'home' : addTo, text: t ? t.text : '', rep: k === 'daily' ? 'gap' : k, n: t && isRecurring(t) && k !== 'fix' ? t.every : 7,
     grid: k === 'fix' && t.every === 'm' ? 'm' : 'w', wd: weekday(due), dom: (t && t.dom) || Number(due.slice(8)),
-    day: day || (t && t.today ? d : ''), time: (t && t.time) || '', remind: t && t.remind !== undefined ? String(t.remind) : '', more: !!(t && t.time), store: 'Allgemein'
+    day: day || (t && t.today ? d : ''), time: (t && t.time) || '', remind: t && t.remind !== undefined ? String(t.remind) : '', more: !!(t && t.time), who: (t && t.who) || 'Beide', store: 'Allgemein'
   };
 }
 // Aus dem Formular wird nur uebernommen, was sich geaendert hat (sonst ueberschreibt der Dialog den Abgleich)
@@ -171,15 +205,21 @@ function planOf(f, was, t) {
   }
   if (diff('time')) out.time = f.time || null;
   if (diff('remind')) out.remind = f.remind === '' ? null : f.remind;
+  if (f.rep === 'once' && !f.day) { out.time = null; out.remind = null; } // Irgendwann hat keine Uhrzeit
+  if (f.rep === 'once' && diff('who')) out.who = f.who;
   return out;
 }
 
+let formChanged = () => false;
 function buildForm(body, id) {
+  formChanged = () => false;
   const t = id ? find(data.tasks, id) : null;
   if (id && !t) { gone(body); return; }
   setTitle(id ? 'Bearbeiten' : 'Neu');
   const f = formOf(t);
   const was = t ? { ...f } : null;
+  const wasDay = t && dayFor(t) && dayFor(t) < now().date ? dayFor(t) : null;
+  formChanged = () => (was ? Object.keys(was).some((k) => k !== 'more' && was[k] !== f[k]) : !!f.text.trim());
   let note = '';
   const redraw = (fk) => redrawSheet(draw, 'a-' + fk);
   const pick = (key, val, label) => pill(label, f[key] === val, () => { f[key] = val; note = ''; redraw(key + val); }, 'a-' + key + val);
@@ -191,6 +231,7 @@ function buildForm(body, id) {
       // Das Fenster bleibt offen, damit man gleich das Naechste eintippen kann
       write('shop', (l) => { l.push({ t: text, done: false, at: newId(), g: f.store }); });
       f.text = '';
+      markClean();
       note = text + ' steht auf der Liste.';
       redraw('text');
       return;
@@ -203,6 +244,16 @@ function buildForm(body, id) {
   const stepper = (key, max, less, more, label) => {
     const move = (by, name) => button('x', by < 0 ? '−' : '+', () => { f[key] = Math.max(1, Math.min(max, (f[key] === 'm' ? 30 : f[key]) + by)); redraw(name); }, name, 'a-' + name);
     return box('step', move(-1, less), el('span', 'num', label), move(1, more));
+  };
+
+  const domSelect = () => {
+    const sel = el('select', 'field small');
+    sel.dataset.fk = 'a-dom';
+    sel.setAttribute('aria-label', 'Tag im Monat');
+    for (let n = 1; n <= 31; n++) { const o = el('option', null, 'am ' + n + '.'); o.value = String(n); sel.append(o); }
+    sel.value = String(f.dom);
+    sel.addEventListener('change', () => { f.dom = Number(sel.value); });
+    return sel;
   };
 
   function draw(root) {
@@ -224,10 +275,10 @@ function buildForm(body, id) {
       out.push(section('Laden', box('opts', ...STORES.map(([v, l]) => pick('store', v, l)))));
     } else {
       const rep = section('Wie oft', box('opts', pick('rep', 'once', 'Einmal'), pick('rep', 'gap', 'Alle paar Tage'), pick('rep', 'fix', 'Fester Tag')));
-      if (f.rep === 'gap') rep.append(stepper('n', 90, 'Weniger Tage', 'Mehr Tage', f.n === 'm' ? 'Jeden Monat' : f.n === 1 ? 'Jeden Tag' : 'Alle ' + f.n + ' Tage'), el('p', 'muted', f.n === 1 ? 'Steht jeden Tag in der Reihe zum Antippen.' : 'Zählt ab dem Tag, an dem es erledigt wurde.'));
+      if (f.rep === 'gap') rep.append(box('opts', pick('n', 1, 'Jeden Tag'), pick('n', 7, 'Jede Woche'), pick('n', 14, 'Alle 2 Wochen'), pick('n', 28, 'Alle 4 Wochen')), stepper('n', 90, 'Weniger Tage', 'Mehr Tage', f.n === 'm' ? 'Jeden Monat' : f.n === 1 ? 'Jeden Tag' : 'Alle ' + f.n + ' Tage'), el('p', 'muted', f.n === 1 ? 'Steht jeden Tag in der Reihe zum Antippen.' : 'Zählt ab dem Tag, an dem es erledigt wurde.'));
       if (f.rep === 'fix') {
         rep.append(box('opts', pick('grid', 'w', 'Wochentag'), pick('grid', 'm', 'Tag im Monat')));
-        rep.append(f.grid === 'w' ? box('opts', ...[1, 2, 3, 4, 5, 6, 0].map((w) => { const p = pick('wd', w, DAYS[w].slice(0, 2)); p.setAttribute('aria-label', DAYS[w]); return p; })) : stepper('dom', 31, 'Früherer Tag', 'Späterer Tag', 'Jeden Monat am ' + f.dom + '.'));
+        rep.append(f.grid === 'w' ? box('set-days', ...[1, 2, 3, 4, 5, 6, 0].map((w) => { const p = pick('wd', w, DAYS[w].slice(0, 2)); p.setAttribute('aria-label', DAYS[w]); return p; })) : domSelect());
         rep.append(el('p', 'muted', 'Bleibt auf diesem Tag, egal wann es erledigt wird.'));
       }
       out.push(rep);
@@ -236,9 +287,10 @@ function buildForm(body, id) {
         date.type = 'date'; date.value = f.day; date.dataset.fk = 'a-date';
         date.setAttribute('aria-label', 'Anderer Tag');
         date.addEventListener('change', () => { f.day = date.value; redraw('date'); });
-        out.push(section(f.rep === 'once' ? 'Wann' : 'Das nächste Mal', box('opts', pick('day', d, 'Heute'), pick('day', addDays(d, 1), 'Morgen'), f.rep === 'once' ? pick('day', '', 'Irgendwann') : null, date)));
+        out.push(section(f.rep === 'once' ? 'Wann' : 'Das nächste Mal', box('opts', pick('day', d, 'Heute'), pick('day', addDays(d, 1), 'Morgen'), f.rep === 'once' ? pick('day', '', 'Irgendwann') : null, date), ...(wasDay && f.day === d ? [el('p', 'muted', 'War am ' + shortDate(wasDay, d) + ' dran.')] : [])));
       }
-      if (f.more) {
+      if (id && f.rep === 'once') out.push(section('Für wen', box('opts', ...WHO.map((w) => pick('who', w, w)))));
+      if (f.rep === 'once' && !f.day) { /* Irgendwann: keine Uhrzeit */ } else if (f.more) {
         const time = el('input', 'field small');
         time.type = 'time'; time.value = f.time; time.dataset.fk = 'a-time';
         time.setAttribute('aria-label', 'Uhrzeit');
@@ -276,8 +328,8 @@ let olderShown = 30;
 
 export function initTasks() {
   registerSheet('task', { build: buildDetail, live: true });
-  registerSheet('edit', { build: buildForm });
-  registerSheet('new', { build: (body) => buildForm(body, '') });
+  registerSheet('edit', { build: buildForm, form: () => formChanged() });
+  registerSheet('new', { build: (body) => buildForm(body, ''), form: () => formChanged() });
   registerSheet('dailies', { live: true, build: (body) => { setTitle('Jeden Tag'); const l = lists().daily; body.replaceChildren(l.length ? box('', ...l.map((t) => personRow(t, 'l-'))) : empty('Noch nichts Tägliches angelegt.')); } });
   registerSheet('done', { live: true, build: (body) => { setTitle('Heute erledigt'); const l = lists().done; body.replaceChildren(l.length ? box('', ...l.map((t) => personRow(t, 'l-'))) : empty('Heute ist noch nichts erledigt.')); } });
   registerSheet('older', { live: true, build: (body) => {

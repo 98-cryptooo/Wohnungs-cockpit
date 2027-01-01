@@ -56,6 +56,7 @@ function renderTodo() {
   $('todo-h').textContent = L.open ? L.open + (L.open === 1 ? ' Aufgabe offen' : ' Aufgaben offen') : n ? 'Alles erledigt' : 'Heute ist nichts dran';
   $('todo-done').replaceChildren(...(n ? [linkNext(n + ' erledigt', () => openOverlay('done'), 'done')] : []));
   const root = $('todo');
+  root.classList.remove('tight');
   const draw = (k) => {
     hidden = L.today.slice(k);
     root.replaceChildren(...L.today.slice(0, k).map((t) => taskRow(t, 't-')));
@@ -64,7 +65,9 @@ function renderTodo() {
   let k = isSide() ? L.today.length : Math.min(L.today.length, MAX_ROWS);
   draw(k);
   // Nebeneinander wird nie gescrollt: so viele Zeilen, wie passen
-  if (isSide() && root.clientHeight) while (k > 0 && root.scrollHeight > root.clientHeight + 1) draw(--k);
+  const full = () => root.scrollHeight > root.clientHeight + 1;
+  if (isSide() && root.clientHeight && full()) root.classList.add('tight'); // erst kleinere Zeilen, dann weniger
+  if (isSide() && root.clientHeight) while (k > 0 && full()) draw(--k);
 }
 
 function renderDaily(today) {
@@ -72,7 +75,7 @@ function renderDaily(today) {
   $('daily-sec').hidden = !days.length;
   if (!days.length) return;
   const any = days.some((t) => doneToday(t, today));
-  $('daily-more').replaceChildren(linkNext(any ? 'Wer war es?' : 'Ansehen', () => openOverlay('dailies'), 'dailies'));
+  $('daily-more').replaceChildren(linkNext(any ? 'Wer war es?' : 'Alle', () => openOverlay('dailies'), 'dailies'));
   $('daily').replaceChildren(...days.map((t) => {
     const ok = doneToday(t, today);
     const b = button('pill', null, () => { if (ok) undoTask(t.id); else completeTask(t.id); }, null, 'y-' + t.id);

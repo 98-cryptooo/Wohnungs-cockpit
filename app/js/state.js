@@ -195,7 +195,7 @@ export const store = createStore({ initial, persist, clock, emit, gen: () => new
 export const data = store.data;
 
 // Fluechtiger Zustand der Oberflaeche, wird nicht gespeichert und nicht synchronisiert.
-export const ui = { open: null, cook: null, timer: null };
+export const ui = { open: null, cook: null, timers: [] };
 
 // Kochmodus (Rezept, Schritt, Portionen) und Timer ueberleben ein Neuladen (nur sessionStorage).
 function loadSession() {
@@ -204,12 +204,12 @@ function loadSession() {
     if (!isObj(o)) return;
     if (isObj(o.cook) && data.recipes.some((r) => r.id === o.cook.rid)) {
       ui.cook = { rid: String(o.cook.rid), step: Number(o.cook.step) || 0, servings: Number(o.cook.servings) || 1 };
-      if (isObj(o.timer) && Number(o.timer.endsAt) > 0) ui.timer = { endsAt: Number(o.timer.endsAt), total: Number(o.timer.total) || 0 };
+      if (Array.isArray(o.timers)) ui.timers = o.timers.filter((t) => isObj(t) && Number(t.endsAt) > 0).map((t) => ({ step: Number(t.step) || 0, endsAt: Number(t.endsAt), total: Number(t.total) || 0 }));
     }
   } catch (e) { /* ignorieren */ }
 }
 function saveSession() {
-  try { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ cook: ui.cook, timer: ui.timer })); } catch (e) { /* ignorieren */ }
+  try { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ cook: ui.cook, timers: ui.timers })); } catch (e) { /* ignorieren */ }
 }
 loadSession();
 

@@ -40,7 +40,9 @@ function toggleShop(at) {
 // Nur selbst eingetragene Artikel. Rezept-Zutaten gehen mit "Abwählen" oder nach dem Kochen weg
 // und zaehlen fuer "schon gekauft" beim Essensplan (BOUGHT_DAYS).
 async function clearDone(n) {
-  if (!(await askConfirm(n === 1 ? '1 erledigten Artikel entfernen?' : n + ' erledigte Artikel entfernen?', 'Entfernen'))) return;
+  const one = data.shop.find((x) => x.done && !recipeKey(x));
+  const stay = data.shop.some((x) => x.done && recipeKey(x)) ? ' Abgehakte Zutaten bleiben, bis das Rezept fertig ist.' : '';
+  if (!(await askConfirm((n === 1 ? '"' + one.t + '" entfernen?' : n + ' erledigte Artikel entfernen?') + stay, 'Entfernen'))) return;
   write('shop', (list) => list.filter((x) => !(x.done && !recipeKey(x))));
 }
 

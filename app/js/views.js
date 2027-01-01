@@ -149,16 +149,17 @@ function buildDay(body, d, now) {
     }));
   }
   const tasks = lists()[d === today ? 'today' : 'next'].filter((t) => d === today || dayFor(t) === d);
-  if (tasks.length) part('Haushalt', tasks.map((t) => { const r = el('div', 'row'); const b = button('name', null, () => openOverlay('task:' + t.id), null, 'dt-' + t.id); b.append(el('span', null, t.text)); r.append(b); return r; }));
+  if (tasks.length) part('Haushalt', tasks.map((t) => { const r = el('div', 'row plain'); const b = button('name', null, () => openOverlay('task:' + t.id), null, 'dt-' + t.id); b.append(el('span', null, t.text)); r.append(b, icon('next')); return r; }));
   if (d >= today) {
     const meals = mealsOn(data.cats, d);
     part('Essen', ['mittag', 'abend'].filter((s) => s === 'abend' || meals[s]).map((s) => {
       const name = meals[s] && recipeName(meals[s].rid);
-      const r = el('div', 'row');
+      const r = el('div', 'row plain');
       const b = button('name', null, () => openOverlay('meal:' + d + ':' + s), null, 'dm-' + s);
       b.append(el('span', null, name || 'Gericht wählen'));
       r.append(b);
       if (meals.mittag) r.append(el('span', 'hint muted', s === 'mittag' ? 'Mittag' : 'Abend'));
+      r.append(icon('next'));
       return r;
     }));
   }

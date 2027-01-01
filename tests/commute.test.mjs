@@ -49,6 +49,14 @@ test('Ausfall: frueher los, Hinweis bleibt. Faellt alles aus, steht das da', () 
   assert.equal(a.go, '7:25'); assert.equal(a.text, '7:45 fällt aus, an 8:31'); assert.equal(a.late, true);
   const b = row(list(way('07:50', '08:51', { cancelled: true })), '07:10'); assert.equal(b.text, 'fällt aus'); assert.equal(b.go, '7:45');
 });
+test('Ausfall kurz vor knapp: Ersatz ist schon weg, die Meldung bleibt und es wird weiter abgefragt', () => {
+  const l = list(way('07:20', '08:21'), way('07:50', '08:51', { cancelled: true }));
+  const r = row(l, '07:20'); assert.equal(r.text, 'fällt aus'); assert.equal(r.go, '7:45'); assert.equal(r.late, true);
+  assert.equal(shouldPollCommute(HOME, WHO, ms('07:20'), l), true);
+  assert.equal(row(l, '07:45'), null, 'nach der Losgehzeit ist Schluss');
+  // Ohne Ausfall bleibt die Zeile nach dem Losgehen weg
+  assert.equal(row(list(way('07:20', '08:21'), way('07:50', '08:51')), '07:46'), null);
+});
 test('Ohne Netz steht "Stand 07:10" dabei, alte Daten von gestern erscheinen nie', () => {
   const cfg = validateSettings({ transit: HOME, commute: { rik: WHO } });
   const l = list(way('07:50', '08:51'));

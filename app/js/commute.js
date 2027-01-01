@@ -37,7 +37,7 @@ export function shouldPollCommute(home, who, nowMs, list) {
   if (!isWorkday(who, b.date)) return false;
   const until = toMin(who.arrive) - b.minutes;
   if (until <= 0 || until > SEARCH_BEFORE_MIN) return false;
-  const best = pick(list, berlinMs(b.date, who.arrive), home.walkMinutes);
+  const best = pick(list, berlinMs(b.date, who.arrive), home.walkMinutes, nowMs);
   // Weit vor dem Losgehen reicht der erste Abruf, danach live bis zum Losgehen
   return !best || (nowMs >= best.goMs - (SHOW_BEFORE_MIN + 5) * MIN && nowMs < best.goMs + MIN);
 }
@@ -74,11 +74,13 @@ export function sanitizeCached(list) {
 
 // Beste Verbindung: die spaeteste, die nach Plan puenktlich ankommt und faehrt.
 // out = ausgefallene Verbindung, die eigentlich besser gewesen waere.
-function pick(list, arriveMs, walkMin) {
+function pick(list, arriveMs, walkMin, nowMs) {
   if (!Array.isArray(list)) return null;
   const ok = list.filter((j) => j.planArr <= arriveMs && arriveMs - j.planArr < 6 * 60 * MIN).sort((a, b) => b.planDep - a.planDep);
   if (!ok.length) return null;
-  const runs = ok.find((j) => !j.cancelled) || null;
+  let runs = ok.find((j) => !j.cancelled) || null;
+  // Faellt die beste aus und der Ersatz ist schon weg, bleibt die Meldung "faellt aus" stehen
+  if (runs && ok[0].cancelled && nowMs >= runs.dep - walkMin * MIN) runs = null;
   const best = runs || ok[0];
   return { j: best, out: ok[0].cancelled && runs ? ok[0] : null, none: !runs, goMs: (runs ? best.dep : best.planDep) - walkMin * MIN };
 }
@@ -88,7 +90,7 @@ export function commuteRow(home, who, list, nowMs, stand) {
   if (!isReady(home, who)) return null;
   const date = berlinNow(new Date(nowMs)).date;
   if (!isWorkday(who, date)) return null;
-  const b = pick(list, berlinMs(date, who.arrive), home.walkMinutes);
+  const b = pick(list, berlinMs(date, who.arrive), home.walkMinutes, nowMs);
   if (!b || nowMs >= b.goMs || nowMs < b.goMs - SHOW_BEFORE_MIN * MIN) return null;
   const tail = stand ? ', ' + stand : '';
   if (b.none) return { go: clock(b.goMs), goMs: b.goMs, text: 'fällt aus' + tail, late: true };

@@ -163,6 +163,8 @@ test('Aenderung loest sofort einen Neuabruf aus, Loeschen stoppt alles', async (
   assert.equal(ways(urls).length, 2);
   settings.setLook('dark'); await settle();
   assert.equal(urls.length, 3);
+  for (const walkMinutes of [6, 7, 8]) { settings.setTransit({ walkMinutes }); await settle(); }
+  assert.equal(urls.length, 3, 'Fussweg rechnet nur neu, ohne Abruf');
   settings.clear(); await settle();
   assert.deepEqual(live.active(), { weather: false, commute: [] });
 });

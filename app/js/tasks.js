@@ -74,9 +74,21 @@ export function firstMonthday(dom, today) {
 
 // ---- Faelligkeit -----------------------------------------------------------------------------------
 // Tag, an dem die Aufgabe dran ist: verschoben geht vor Raster. null = ohne Datum.
-export const dayFor = (t) => (isDate(t.moved) ? t.moved : isDate(t.due) ? t.due : null);
+// Verschoben liegt immer nach dem Raster. Sonst hat ein Geraet mit 3.12 inzwischen abgehakt und moved stehen lassen.
+export const dayFor = (t) => (isDate(t.moved) && !(isDate(t.due) && t.moved <= t.due) ? t.moved : isDate(t.due) ? t.due : null);
+// Wie dayFor, aber feste Tage und Taegliches ruecken beim Lesen weiter: dienstags vergessen, naechsten Dienstag wieder normal dran
+export function curDay(t, today) {
+  const d = dayFor(t);
+  const k = kindOf(t);
+  if (!d || d >= today || (k !== 'fix' && k !== 'daily')) return d;
+  const e = validEvery(t.every);
+  let r = isDate(t.due) ? t.due : d;
+  const dom = validDom(t.dom) || dayOf(r);
+  for (;;) { const n = e === 'm' ? addMonth(r, dom) : addDays(r, e); if (n > today) break; r = n; }
+  return r > d ? r : d;
+}
 
-// Naechstes Mal, wenn die Aufgabe heute erledigt oder ausgelassen wird
+// Naechstes Mal, wenn die Aufgabe an diesem Tag erledigt oder ausgelassen wird
 export function nextDue(t, today) {
   const e = validEvery(t.every);
   if (e === null) return null;
@@ -120,6 +132,7 @@ export function applyPlan(t, input, today) {
   if (input.every !== undefined) { const e = validEvery(input.every); if (e !== null) t.every = e; else delete t.every; }
   if (input.fix !== undefined) { if (input.fix) t.fix = true; else delete t.fix; }
   if (input.dom !== undefined) { const d = validDom(input.dom); if (d !== null) t.dom = d; else delete t.dom; }
+  if (input.who !== undefined && WHO.includes(input.who)) t.who = input.who;
   const rec = isRecurring(t);
   if (input.due !== undefined) {
     if (isDate(input.due)) t.due = input.due; else if (rec) t.due = today; else delete t.due;
@@ -148,12 +161,15 @@ export function complete(t, by, today) {
   log.unshift(entry);
   t.log = log.slice(0, LOG_MAX);
   t.done = false;
-  return skip(t, today);
+  t.due = nextDue(t, today);
+  delete t.moved;
+  return t;
 }
-// Zum naechsten Mal springen, ohne Eintrag im Verlauf
+// Zum naechsten Mal springen, ohne Eintrag im Verlauf. Kommt sie erst noch, zaehlt der Abstand ab diesem Tag.
 export function skip(t, today) {
   if (!isRecurring(t)) return t;
-  t.due = nextDue(t, today);
+  const d = dayFor(t);
+  t.due = nextDue(t, kindOf(t) === 'gap' && d && d > today ? d : today);
   delete t.moved;
   return t;
 }
@@ -209,7 +225,7 @@ export function isMissed(t, now) {
 }
 // Kurzer Hinweis: leer heisst "einfach heute dran"
 export function statusText(t, now) {
-  const d = dayFor(t);
+  const d = curDay(t, now.date);
   if (!d) return '';
   const late = dayDiff(d, now.date);
   const at = isTime(t.time) ? t.time + ' Uhr' : '';
@@ -256,7 +272,7 @@ export function doneOnce(list) {
 // Faellig ab (Uhrzeit minus Vorlauf) bis REMIND_WINDOW_MIN nach der Uhrzeit. Erledigtes erinnert nie.
 export function reminderKey(t, now) {
   if (t.note || (!isRecurring(t) && t.done)) return null;
-  const d = dayFor(t);
+  const d = curDay(t, now.date);
   if (!d || !isTime(t.time)) return null;
   const r = validRemind(t.remind);
   if (r === null) return null;
@@ -266,7 +282,7 @@ export function reminderKey(t, now) {
   return String(t.id) + '|' + d + '|' + t.time;
 }
 export function reminderText(t, now) {
-  const at = dayNum(dayFor(t)) * 1440 + toMin(t.time);
+  const at = dayNum(curDay(t, now.date)) * 1440 + toMin(t.time);
   const left = at - (dayNum(now.date) * 1440 + now.minutes);
   if (left > 0) return 'In ' + left + (left === 1 ? ' Minute' : ' Minuten') + ': ' + t.text;
   return 'Jetzt: ' + t.text;

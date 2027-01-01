@@ -2,10 +2,14 @@
 // mit Import per Link (r.jina.ai) und per Screenshots (Texterkennung auf dem Geraet).
 // Felder wie in der Partner-App, neu und optional: fav (Favorit), cat (Kategorie). Die Partner-App behaelt sie.
 import { data, write, newId } from './state.js';
-import { el, button, icon, scaleQ } from './util.js';
+import { el, button, icon, scaleQ, byFk } from './util.js';
 import { askConfirm } from './confirm.js';
 import { cookRecipe } from './cook.js';
-import { registerSheet, openOverlay, closeOverlay, setTitle } from './sheet.js';
+import { registerSheet, openOverlay, closeOverlay, dismissOverlay, setTitle } from './sheet.js';
+
+// Aus der Sammlung geoeffnet? Dann geht es nach Speichern, Abbrechen und Loeschen dorthin zurueck.
+let fromList = false;
+const leaveEditor = () => { if (fromList) openOverlay('saved'); else closeOverlay(); };
 import { splitAmt, importFromUrl, ocrImages, fromText, findUrl } from './recipeimport.js';
 import { isDataImage, shrinkImage, fetchRemoteImage, ensureImage, storageRoom } from './recipeimage.js';
 import { isMeal } from './meals.js';
@@ -14,6 +18,7 @@ import { shopRecipes } from './mealsui.js';
 
 export const DEFAULT_CATS = ['Hauptgericht', 'Pasta', 'Suppe', 'Salat', 'Frühstück', 'Backen', 'Dessert', 'Snack'];
 const STATUS = { list: 'auf der Einkaufsliste', today: 'heute', saved: '' };
+let query = '';
 let filter = 'all'; // 'all' | 'fav' | Kategorie
 
 export const categories = () => [...new Set(DEFAULT_CATS.concat(data.recipes.map((r) => r.cat).filter(Boolean)))];
@@ -26,6 +31,7 @@ function toggleFav(id) {
 // ---- Sammlung ---------------------------------------------------------------------------------------
 function renderCollection(body) {
   setTitle('Rezepte');
+  fromList = true;
   const head = el('div', 'rc-head');
   head.append(button('btn', 'Neues Rezept', () => openOverlay('rec:new'), 'Neues Rezept anlegen oder importieren', 'rc-new'));
   const chips = el('div', 'opts');
@@ -36,15 +42,29 @@ function renderCollection(body) {
     b.setAttribute('aria-pressed', filter === v ? 'true' : 'false');
     chips.append(b);
   });
+  const search = input('search', query, 'rc-search', { placeholder: 'Rezept suchen', autocomplete: 'off' });
+  search.setAttribute('aria-label', 'Rezept suchen');
+  search.addEventListener('input', () => {
+    query = search.value;
+    const at = search.selectionStart;
+    renderCollection(body);
+    const s = byFk('rc-search');
+    if (s) { s.focus({ preventScroll: true }); s.setSelectionRange(at, at); }
+  });
+  if (data.recipes.length > 5) head.append(search);
   head.append(chips);
-  const recs = data.recipes.filter((r) => filter === 'all' || (filter === 'fav' ? r.fav : r.cat === filter)).slice().sort(byName);
+  const q = data.recipes.length > 5 ? query.trim().toLowerCase() : '';
+  const recs = data.recipes.filter((r) => !q || (r.name + ' ' + (r.cat || '')).toLowerCase().includes(q)).filter((r) => filter === 'all' || (filter === 'fav' ? r.fav : r.cat === filter)).slice().sort(byName);
   const rows = recs.map((r) => {
     const row = el('div', 'ov-recipe');
     const star = button('rc-star' + (r.fav ? ' is-on' : ''), r.fav ? '★' : '☆', () => toggleFav(r.id), (r.fav ? 'Favorit entfernen: ' : 'Als Favorit merken: ') + r.name, 'rc-star-' + r.id);
     star.setAttribute('aria-pressed', r.fav ? 'true' : 'false');
     const col = el('span', 'col grow');
     const meta = [r.cat, r.servings + ' ' + (r.yieldText || 'Portionen'), r.time ? r.time + ' Min' : '', r.steps.length ? r.steps.length + ' Schritte' : 'ohne Anleitung', STATUS[r.status]].filter(Boolean).join(', ');
-    col.append(el('span', 'name', r.name), el('span', 'ev-when', meta));
+    const open = button('name', null, () => openOverlay('rec:' + r.id));
+    open.tabIndex = -1; // der Stift daneben ist der Weg fuer die Tastatur
+    open.append(el('span', null, r.name), el('small', null, meta));
+    col.append(open);
     const edit = button('x', null, () => openOverlay('rec:' + r.id), 'Bearbeiten: ' + r.name, 'rc-edit-' + r.id);
     edit.append(icon('edit', 18));
     // Aktionen in eigener Gruppe: auf schmalen Bildschirmen rutschen sie unter den Namen, statt ihn zusammenzudruecken
@@ -55,7 +75,7 @@ function renderCollection(body) {
     row.append(star, col, actions);
     return row;
   });
-  if (!rows.length) rows.push(el('div', 'empty', data.recipes.length ? 'Kein Rezept in diesem Filter.' : 'Noch keine Rezepte. Oben eines anlegen oder per Link oder Screenshot holen.'));
+  if (!rows.length) rows.push(el('div', 'empty', data.recipes.length ? q ? 'Kein Rezept mit "' + query.trim() + '".' : 'Kein Rezept in diesem Filter.' : 'Noch keine Rezepte. Oben eines anlegen oder per Link oder Screenshot holen.'));
   body.replaceChildren(head, ...rows);
 }
 
@@ -228,7 +248,7 @@ function renderRecipeEditor(body, id) {
   // Import (nur beim Anlegen): Link oder Screenshots fuellen die Felder, danach ist alles bearbeitbar
   if (isNew) {
     const imp = el('div', 'rec-import');
-    const link = input('url', '', 'rec-import-url', { placeholder: 'Link zum Rezept einfügen', autocomplete: 'off' });
+    const link = input('url', '', 'rec-import-url', { placeholder: 'Link einfügen', autocomplete: 'off' });
     const load = button('btn soft', 'Laden', async () => {
       const u = findUrl(link.value);
       if (!u) { msg.textContent = 'Das ist kein Link. Er fängt mit https:// an.'; link.focus(); return; }
@@ -325,10 +345,10 @@ function renderRecipeEditor(body, id) {
       if (!(await askConfirm('Rezept "' + x.name + '" wirklich löschen? Es verschwindet auch aus dem Essensplan und auf dem Handy.', 'Rezept löschen'))) return;
       write('recipes', (l) => l.filter((r) => String(r.id) !== String(x.id)));
       write('cats', (l) => l.filter((c) => !(isMeal(c) && String(c.rid) === String(x.id)) && c.id !== 'rec-' + x.id));
-      closeOverlay();
+      leaveEditor();
     }, 'Rezept löschen', 'rec-del'));
   }
-  foot.append(button('btn soft', 'Abbrechen', closeOverlay, 'Abbrechen', 'rec-cancel'),
+  foot.append(button('btn soft', 'Abbrechen', () => dismissOverlay(leaveEditor), 'Abbrechen', 'rec-cancel'),
     button('btn', 'Speichern', () => {
       const name = f.name.value.trim().slice(0, 60);
       if (!name) { msg.textContent = 'Bitte einen Namen eingeben.'; f.name.focus(); return; }
@@ -374,12 +394,14 @@ function renderRecipeEditor(body, id) {
           return r;
         }));
       }
-      closeOverlay();
+      leaveEditor();
     }, 'Rezept speichern', 'rec-save'));
   body.replaceChildren(...parts, msg, foot);
 }
 
 export function initRecipes() {
   registerSheet('saved', { build: renderCollection, live: true, wide: true });
-  registerSheet('rec', { build: renderRecipeEditor, wide: true });
+  registerSheet('rec', { build: renderRecipeEditor, wide: true, form: true });
+  // Jeder andere Weg in den Editor (Essensplan) fuehrt nicht in die Sammlung
+  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-fk="pick-new"]')) fromList = false; }, true);
 }

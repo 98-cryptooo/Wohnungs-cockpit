@@ -52,6 +52,9 @@
     <nav id="dock" class="dock" aria-label="Bereiche"></nav>
   </div>
 
+  <!-- Verschoben oder ausgelassen, mit Rueckgaengig (tasksui.js) -->
+  <div id="snack" class="snack" role="status" hidden></div>
+
   <!-- Fenster, am iPhone als Bogen von unten, siehe sheet.js -->
   <div id="overlay" class="layer" hidden>
     <div id="ov-scrim" class="scrim"></div>
@@ -79,7 +82,6 @@
     <div class="cook-body">
       <aside class="cook-ingr" aria-label="Zutaten">
         <div id="cook-img" class="cook-img"></div>
-        <div id="cook-nutr" class="cook-nutr"></div>
         <div class="serv">
           <button id="serv-less" type="button" class="serv-btn" aria-label="Weniger Portionen">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14"></path></svg>
@@ -90,10 +92,12 @@
           </button>
         </div>
         <div id="cook-ingr" class="scroll ingr-list"></div>
+        <div id="cook-nutr" class="cook-nutr"></div>
       </aside>
       <section class="cook-step" aria-label="Arbeitsschritt">
         <p id="step-text" class="step-text"></p>
-        <button id="cook-timer" type="button" class="timer-btn" hidden><span id="timer-main" class="timer-main"></span><span id="timer-sub" class="timer-sub"></span></button>
+        <p id="step-note" class="muted"></p>
+        <div id="cook-timers" class="timers"></div>
         <div class="step-nav">
           <button id="step-prev" type="button" class="btn-prev">Zurück</button>
           <button id="step-next" type="button" class="btn-next"></button>
@@ -150,7 +154,7 @@
         </section>
         <section class="set-sec" aria-labelledby="set-push-h">
           <h3 id="set-push-h">Benachrichtigungen</h3>
-          <p>Das Handy meldet sich, wenn jemand anderes etwas in Einkauf, Aufgaben, Rezepte oder Essensplan einträgt. Abhaken und Ändern melden sich nicht, eigene Einträge auch nicht.</p>
+          <p>Dieses Gerät meldet sich, wenn jemand anderes etwas in Einkauf, Aufgaben, Rezepte oder Essensplan einträgt. Abhaken und Ändern melden sich nicht, eigene Einträge auch nicht.</p>
           <div class="set-field">
             <span class="set-label" id="push-me-label">Wer nutzt dieses Gerät?</span>
             <div id="push-me" class="opts" role="group" aria-labelledby="push-me-label">

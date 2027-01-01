@@ -120,7 +120,7 @@ export async function renderNotifyUi() {
   const sub = support === 'ok' ? await currentSub() : null;
   const on = !!sub && Notification.permission === 'granted';
   let text;
-  if (!connected) text = 'Zuerst das Cockpit mit dem Haushalt verbinden.';
+  if (!connected) text = 'Erst möglich, wenn das Cockpit mit dem Haushalt verbunden ist.';
   else if (support === 'install') text = 'Auf dem iPhone geht das nur in der App vom Home-Bildschirm: in Safari auf Teilen tippen, dann "Zum Home-Bildschirm", die App von dort öffnen und hier einschalten.';
   else if (support === 'none') text = 'Dieser Browser kann keine Benachrichtigungen empfangen.';
   else if (on) text = 'Eingeschaltet. Dieses Gerät meldet sich, wenn ' + (me === 'shared' ? 'jemand' : 'jemand anderes') + ' etwas einträgt.';

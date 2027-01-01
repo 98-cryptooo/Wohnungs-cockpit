@@ -91,7 +91,7 @@ test('Einkauf rechnet Mengen auf die gewuenschten Portionen um, auch Menge im Na
   assert.deepEqual(items.map((i) => [i.q, i.t]), [['600 g', 'Champignons'], ['4 TL (28 ml)', 'Sesamöl'], ['2', 'Zwiebel'], [undefined, 'Salz']]);
   // ohne want: Originalmengen, aber sauber getrennt
   assert.equal(shoppingFor([], [rec], () => n++)[0].q, '300 g');
-  assert.deepEqual(scaledIngredients(rec, 1)[2], { q: '0,5', t: 'Zwiebel' });
+  assert.deepEqual(scaledIngredients(rec, 1)[2], { q: '½', t: 'Zwiebel' });
 });
 
 test('Offene Posten werden umgerechnet, abgehakte und fremde bleiben', () => {

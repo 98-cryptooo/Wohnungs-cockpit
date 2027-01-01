@@ -4,7 +4,7 @@ import { subscribe, ui, DEMO, data, write, syncActive, nowDate } from './js/stat
 import { keepFocus } from './js/util.js';
 import { initDevice } from './js/device.js';
 import { currentLight } from './js/info.js';
-import { initSheet, renderOverlay, hideOverlay, closeOverlay, isEditing } from './js/sheet.js';
+import { initSheet, renderOverlay, hideOverlay, closeOverlay, dismissOverlay, isEditing } from './js/sheet.js';
 import { initTasks, openNew, setFreshListener } from './js/tasksui.js';
 import { initToday, renderToday } from './js/today.js';
 import { initViews, renderView, TABS } from './js/views.js';
@@ -52,23 +52,25 @@ function draw() {
     renderView(now);
     // Hintergrund nicht bedienbar, solange etwas davor liegt
     const front = isCookOpen() || !$('setup').hidden || !$('settings').hidden;
-    $('day').inert = front || !!ui.open;
+    if (!isConfirmOpen()) $('day').inert = front || !!ui.open;
     renderOverlay(now);
     renderCook();
   });
 }
 
 // Waehrend ein Finger liegt, wird nicht neu gezeichnet: sonst ginge der Tipp auf einen ausgetauschten Knopf verloren.
-let pressed = false;
+// Gezeichnet wird nach dem Klick. Kommt keiner (gezogen, abgebrochen, Menue), gibt spaetestens die Zeit wieder frei.
+let pressed = null; // {x, y} solange gedrueckt
 let waiting = false;
+let free = null;
 function render() { if (pressed) waiting = true; else draw(); }
-function release() {
-  if (!pressed) return;
-  pressed = false;
-  setTimeout(() => { if (waiting && !pressed) { waiting = false; draw(); } }, 0);
-}
-document.addEventListener('pointerdown', () => { pressed = true; }, { capture: true, passive: true });
-['pointerup', 'pointercancel'].forEach((ev) => document.addEventListener(ev, release, { capture: true, passive: true }));
+function release() { clearTimeout(free); pressed = null; if (waiting) { waiting = false; draw(); } }
+function releaseIn(ms) { clearTimeout(free); free = setTimeout(release, ms); }
+const on = (ev, fn) => document.addEventListener(ev, fn, { capture: true, passive: true });
+on('pointerdown', (e) => { if (e.button !== 0) return; pressed = { x: e.clientX, y: e.clientY }; releaseIn(3000); });
+on('pointerup', (e) => { if (pressed) releaseIn(Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > 10 ? 0 : 300); });
+on('pointercancel', () => { if (pressed) releaseIn(0); });
+on('click', () => { pressed = null; releaseIn(0); });
 window.addEventListener('blur', release);
 
 let lastMinute = -1;
@@ -76,7 +78,7 @@ let lastNight = null;
 function onTick(force) {
   const now = nowDate();
   const night = isNight(now);
-  if (ui.timer && !night) updateTimerView();
+  if (ui.timers.length && !night) updateTimerView();
   standbyTick(night || isCookOpen() || isEditing() || isConfirmOpen() || !$('setup').hidden || !$('settings').hidden, () => { closeOverlay(); go('start'); });
   const key = now.getHours() * 60 + now.getMinutes();
   if (!force && key === lastMinute && night === lastNight) return;
@@ -106,7 +108,7 @@ settings.subscribe(render);
 document.addEventListener('keydown', (e) => {
   if (isConfirmOpen()) return;
   if (e.key === 'Escape') {
-    if (ui.open) closeOverlay();
+    if (ui.open) dismissOverlay();
     else if (isCookOpen()) closeCook();
     return;
   }

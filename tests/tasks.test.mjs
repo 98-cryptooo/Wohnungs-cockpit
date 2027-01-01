@@ -282,6 +282,24 @@ test('Erledigt-Liste: neueste zuerst, ohne Notizen und Wiederkehrende', () => {
   ])), [2, 1]);
 });
 
+test('Auslassen bei kuenftigen Aufgaben zaehlt ab ihrem Tag, Erledigen weiter ab heute', () => {
+  const t = { id: 1, text: 'x', every: 28, due: '2027-01-24' };
+  assert.equal(skip(copy(t), '2027-01-04').due, '2027-02-21');
+  assert.equal(complete(copy(t), 'Rik', '2027-01-04').due, '2027-02-01');
+  assert.equal(skip({ id: 1, text: 'x', every: 3, due: '2027-01-02' }, '2027-01-04').due, '2027-01-07');
+});
+test('Fester Tag vergessen: am naechsten Dienstag wieder normal dran und mit Erinnerung', () => {
+  const t = { id: 1, text: 'Müll', every: 7, fix: true, due: '2027-01-05', time: '20:00', remind: 0 };
+  const before = copy(t);
+  assert.equal(statusText(t, at('2027-01-08')), 'seit Dienstag');
+  assert.equal(statusText(t, at('2027-01-12')), 'um 20:00 Uhr');
+  assert.ok(reminderKey(t, at('2027-01-12', '20:01')));
+  assert.deepEqual(t, before, 'nur gelesen');
+  assert.equal(complete(t, 'Rik', '2027-01-12').due, '2027-01-19');
+});
+test('Geraet mit 3.12 hakt eine verschobene feste Aufgabe ab: moved gilt danach nicht mehr', () => {
+  assert.equal(isDue({ id: 1, text: 'x', every: 7, fix: true, due: '2027-01-13', moved: '2027-01-06' }, '2027-01-07'), false);
+});
 test('AT 8 Beim Gehen: 61 Minuten nach dem letzten Haken leer, alte Haken ohne Zeit zaehlen nicht', () => {
   const min = 60000; const t0 = 1e12;
   let l = [{ id: 'leave-ofen', done: true }, { id: 'rec-5', done: true }];
