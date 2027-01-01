@@ -224,7 +224,7 @@ export function resetAll() { if (!DEMO) store.reset(makeEmpty()); }
 
 export function setUi(patch) {
   Object.assign(ui, patch);
-  if ('cook' in patch || 'timer' in patch) saveSession();
+  if ('cook' in patch || 'timers' in patch) saveSession();
   emit('ui');
 }
 

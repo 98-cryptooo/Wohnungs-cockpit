@@ -79,12 +79,13 @@ export function scaleQ(q, f) {
   if (!q || f === 1) return q || '';
   const FR = { '½': 0.5, '¼': 0.25, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3 };
   // Ohne Gewicht oder Volumen (Stück, Zehe, EL) auf Halbe: "2 ½" statt "2,3"
-  const pieces = !/\d\s*(g|kg|mg|ml|cl|dl|l|liter|gramm)\b/i.test(q);
+  const pieces = !/[\d½¼¾⅓⅔]\s*(g|kg|mg|ml|cl|dl|l|liter|gramm)\b/i.test(q);
   const fmt = (n) => {
     if (pieces && n >= 1 && n < 10) { const h = Math.round(n * 2) / 2; return Math.floor(h) + (h % 1 ? ' ½' : ''); }
     if (n >= 1000) return Math.round(n).toLocaleString('de-DE');
     if (pieces && n >= 0.2 && n < 1) return ['¼', '½', '¾', '1'][Math.max(1, Math.round(n * 4)) - 1];
-    const r = n >= 10 ? Math.round(n) : Math.round(n * 10) / 10;
+    const fine = !pieces && /[\d½¼¾⅓⅔]\s*(kg|l|liter)\b/i.test(q) ? 100 : 10; // 0,38 l statt 0,4 l
+    const r = n >= 10 ? Math.round(n) : Math.round(n * fine) / fine;
     return String(r).replace('.', ',');
   };
   const re = /(\d+)\s+(\d+)\/(\d+)|(\d+)\s*([½¼¾⅓⅔])|(\d+)\/(\d+)|([½¼¾⅓⅔])|(\d{1,3}(?:\.\d{3})+)(?!\d)|(\d+(?:[.,]\d+)?)/g;

@@ -352,6 +352,8 @@ textarea.field { min-height: 8rem; padding: .875rem var(--s4); line-height: 1.4;
 [data-dev="padp"] .snack { left: 50%; max-width: calc(100% - 2rem); }
 [data-dev="phone"] .snack { left: 50%; max-width: none; width: calc(100% - 1rem); justify-content: space-between; bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
 
+[data-dev="pad"][data-low] .halves { --r2: 1.125rem; }
+[data-dev="phone"] .confirm .step-nav button { padding: 0 var(--s3); white-space: nowrap; }
 .sheet .set-days { margin-top: var(--s2); }
 
 /* ---- Nachtuhr ---- */

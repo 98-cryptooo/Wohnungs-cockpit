@@ -2,7 +2,7 @@
 // mit Import per Link (r.jina.ai) und per Screenshots (Texterkennung auf dem Geraet).
 // Felder wie in der Partner-App, neu und optional: fav (Favorit), cat (Kategorie). Die Partner-App behaelt sie.
 import { data, write, newId } from './state.js';
-import { el, button, icon, scaleQ, byFk } from './util.js';
+import { el, button, icon, scaleQ } from './util.js';
 import { askConfirm } from './confirm.js';
 import { cookRecipe } from './cook.js';
 import { registerSheet, openOverlay, closeOverlay, dismissOverlay, setTitle } from './sheet.js';
@@ -46,37 +46,39 @@ function renderCollection(body) {
   search.setAttribute('aria-label', 'Rezept suchen');
   search.addEventListener('input', () => {
     query = search.value;
-    const at = search.selectionStart;
-    renderCollection(body);
-    const s = byFk('rc-search');
-    if (s) { s.focus({ preventScroll: true }); s.setSelectionRange(at, at); }
+    drawRows(); // nur die Treffer, das Feld bleibt stehen (sonst brechen Akzente ab)
   });
   if (data.recipes.length > 5) head.append(search);
   head.append(chips);
-  const q = data.recipes.length > 5 ? query.trim().toLowerCase() : '';
-  const recs = data.recipes.filter((r) => !q || (r.name + ' ' + (r.cat || '')).toLowerCase().includes(q)).filter((r) => filter === 'all' || (filter === 'fav' ? r.fav : r.cat === filter)).slice().sort(byName);
-  const rows = recs.map((r) => {
-    const row = el('div', 'ov-recipe');
-    const star = button('rc-star' + (r.fav ? ' is-on' : ''), r.fav ? '★' : '☆', () => toggleFav(r.id), (r.fav ? 'Favorit entfernen: ' : 'Als Favorit merken: ') + r.name, 'rc-star-' + r.id);
-    star.setAttribute('aria-pressed', r.fav ? 'true' : 'false');
-    const col = el('span', 'col grow');
-    const meta = [r.cat, r.servings + ' ' + (r.yieldText || 'Portionen'), r.time ? r.time + ' Min' : '', r.steps.length ? r.steps.length + ' Schritte' : 'ohne Anleitung', STATUS[r.status]].filter(Boolean).join(', ');
-    const open = button('name', null, () => openOverlay('rec:' + r.id));
-    open.tabIndex = -1; // der Stift daneben ist der Weg fuer die Tastatur
-    open.append(el('span', null, r.name), el('small', null, meta));
-    col.append(open);
-    const edit = button('x', null, () => openOverlay('rec:' + r.id), 'Bearbeiten: ' + r.name, 'rc-edit-' + r.id);
-    edit.append(icon('edit', 18));
-    // Aktionen in eigener Gruppe: auf schmalen Bildschirmen rutschen sie unter den Namen, statt ihn zusammenzudruecken
-    const actions = el('div', 'rc-actions');
-    actions.append(edit,
-      button('btn soft', 'Einkaufen', () => shopRecipes([r]), 'Fehlende Zutaten einkaufen: ' + r.name, 'rebuy-' + r.id),
-      button('btn soft', 'Kochen', () => cookRecipe(r.id), 'Kochen: ' + r.name, 'cooks-' + r.id));
-    row.append(star, col, actions);
-    return row;
-  });
-  if (!rows.length) rows.push(el('div', 'empty', data.recipes.length ? q ? 'Kein Rezept mit "' + query.trim() + '".' : 'Kein Rezept in diesem Filter.' : 'Noch keine Rezepte. Oben eines anlegen oder per Link oder Screenshot holen.'));
-  body.replaceChildren(head, ...rows);
+  const list = el('div');
+  const drawRows = () => {
+    const q = data.recipes.length > 5 ? query.trim().toLowerCase() : '';
+    const recs = data.recipes.filter((r) => !q || (r.name + ' ' + (r.cat || '')).toLowerCase().includes(q)).filter((r) => filter === 'all' || (filter === 'fav' ? r.fav : r.cat === filter)).slice().sort(byName);
+    const rows = recs.map((r) => {
+      const row = el('div', 'ov-recipe');
+      const star = button('rc-star' + (r.fav ? ' is-on' : ''), r.fav ? '★' : '☆', () => toggleFav(r.id), (r.fav ? 'Favorit entfernen: ' : 'Als Favorit merken: ') + r.name, 'rc-star-' + r.id);
+      star.setAttribute('aria-pressed', r.fav ? 'true' : 'false');
+      const col = el('span', 'col grow');
+      const meta = [r.cat, r.servings + ' ' + (r.yieldText || 'Portionen'), r.time ? r.time + ' Min' : '', r.steps.length ? r.steps.length + ' Schritte' : 'ohne Anleitung', STATUS[r.status]].filter(Boolean).join(', ');
+      const open = button('name', null, () => openOverlay('rec:' + r.id));
+      open.tabIndex = -1; // der Stift daneben ist der Weg fuer die Tastatur
+      open.append(el('span', null, r.name), el('small', null, meta));
+      col.append(open);
+      const edit = button('x', null, () => openOverlay('rec:' + r.id), 'Bearbeiten: ' + r.name, 'rc-edit-' + r.id);
+      edit.append(icon('edit', 18));
+      // Aktionen in eigener Gruppe: auf schmalen Bildschirmen rutschen sie unter den Namen, statt ihn zusammenzudruecken
+      const actions = el('div', 'rc-actions');
+      actions.append(edit,
+        button('btn soft', 'Einkaufen', () => shopRecipes([r]), 'Fehlende Zutaten einkaufen: ' + r.name, 'rebuy-' + r.id),
+        button('btn soft', 'Kochen', () => cookRecipe(r.id), 'Kochen: ' + r.name, 'cooks-' + r.id));
+      row.append(star, col, actions);
+      return row;
+    });
+    if (!rows.length) rows.push(el('div', 'empty', data.recipes.length ? q ? 'Kein Rezept mit "' + query.trim() + '".' : 'Kein Rezept in diesem Filter.' : 'Noch keine Rezepte. Oben eines anlegen oder per Link oder Screenshot holen.'));
+    list.replaceChildren(...rows);
+  };
+  drawRows();
+  body.replaceChildren(head, list);
 }
 
 // ---- Dialog: Rezept anlegen oder bearbeiten ------------------------------------------------------------

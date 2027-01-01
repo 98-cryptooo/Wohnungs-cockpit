@@ -43,9 +43,12 @@ export function rebuy(rid) {
   ));
 }
 
-export async function closeCook() {
+async function timersOk() {
   const n = ui.timers.filter((t) => t.endsAt > Date.now()).length;
-  if (n && !(await askConfirm(n === 1 ? 'Der Timer läuft noch. Kochen beenden?' : n + ' Timer laufen noch. Kochen beenden?', 'Beenden', 'Weiter kochen'))) return;
+  return !n || askConfirm(n === 1 ? 'Der Timer läuft noch. Kochen beenden?' : n + ' Timer laufen noch. Kochen beenden?', 'Beenden', 'Weiter kochen');
+}
+export async function closeCook() {
+  if (!(await timersOk())) return;
   setUi({ cook: null, timers: [] });
 }
 
@@ -53,6 +56,7 @@ async function finishCook() {
   const ck = ui.cook;
   if (!ck) return;
   const rid = ck.rid;
+  if (!(await timersOk()) || !ui.cook || ui.cook.rid !== rid) return;
   const rec = data.recipes.find((x) => x.id === rid);
   const missing = data.shop.filter((x) => (rec ? itemBelongsTo(x, rec) : x.r === rid) && !x.done).length;
   if (missing > 0) {

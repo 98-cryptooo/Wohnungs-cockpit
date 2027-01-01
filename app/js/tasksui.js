@@ -36,6 +36,7 @@ export function completeTask(id) {
   const t = find(data.tasks, id);
   const d = now().date;
   if (!t || doneToday(t, d) || (!isRecurring(t) && t.done)) return;
+  hideSnack(); // das Rueckgaengig vom Verschieben gilt jetzt nicht mehr
   if (!isDaily(t)) keep(id);
   change(id, (y) => complete(y, 'Beide', d));
 }
@@ -43,6 +44,7 @@ export function completeTask(id) {
 function undoTask(id) {
   const t = find(data.tasks, id);
   const ok = t && (fresh.has(String(id)) || doneToday(t, now().date) || (!isRecurring(t) && t.done));
+  hideSnack();
   drop(id);
   if (ok) change(id, undo);
 }
@@ -178,7 +180,7 @@ function formOf(t) {
   return {
     where: t ? 'home' : addTo, text: t ? t.text : '', rep: k === 'daily' ? 'gap' : k, n: t && isRecurring(t) && k !== 'fix' ? t.every : 7,
     grid: k === 'fix' && t.every === 'm' ? 'm' : 'w', wd: weekday(due), dom: (t && t.dom) || Number(due.slice(8)),
-    day: day || (t && t.today ? d : ''), time: (t && t.time) || '', remind: t && t.remind !== undefined ? String(t.remind) : '', more: !!(t && t.time), who: (t && t.who) || 'Beide', store: 'Allgemein'
+    day: day || (t && t.today ? d : ''), picked: false, time: (t && t.time) || '', remind: t && t.remind !== undefined ? String(t.remind) : '', more: !!(t && t.time), who: (t && t.who) || 'Beide', store: 'Allgemein'
   };
 }
 // Aus dem Formular wird nur uebernommen, was sich geaendert hat (sonst ueberschreibt der Dialog den Abgleich)
@@ -203,6 +205,9 @@ function planOf(f, was, t) {
       out.due = f.grid === 'w' ? firstWeekday(f.wd, base) : firstMonthday(f.dom, base);
     } else if (f.rep !== 'fix' && diff('rep')) out.fix = false;
   }
+  // Ueberfaellig und im Formular steht Heute: mit neuer Uhrzeit oder einem Tipp auf Heute gilt auch wirklich heute
+  const late = t && dayFor(t) && dayFor(t) < d && f.rep !== 'fix' && f.day === d && out.due === undefined;
+  if (late && (f.picked || (f.time && diff('time', 'remind')))) out.due = d;
   if (diff('time')) out.time = f.time || null;
   if (diff('remind')) out.remind = f.remind === '' ? null : f.remind;
   if (f.rep === 'once' && !f.day) { out.time = null; out.remind = null; } // Irgendwann hat keine Uhrzeit
@@ -222,7 +227,7 @@ function buildForm(body, id) {
   formChanged = () => (was ? Object.keys(was).some((k) => k !== 'more' && was[k] !== f[k]) : !!f.text.trim());
   let note = '';
   const redraw = (fk) => redrawSheet(draw, 'a-' + fk);
-  const pick = (key, val, label) => pill(label, f[key] === val, () => { f[key] = val; note = ''; redraw(key + val); }, 'a-' + key + val);
+  const pick = (key, val, label) => pill(label, f[key] === val, () => { f[key] = val; if (key === 'day') f.picked = true; note = ''; redraw(key + val); }, 'a-' + key + val);
 
   const save = () => {
     const text = f.text.trim().slice(0, 60);
