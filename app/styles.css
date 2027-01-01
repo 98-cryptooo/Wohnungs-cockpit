@@ -356,6 +356,9 @@ textarea.field { min-height: 8rem; padding: .875rem var(--s4); line-height: 1.4;
 [data-dev="phone"] .confirm .step-nav button { padding: 0 var(--s3); white-space: nowrap; }
 .sheet .set-days { margin-top: var(--s2); }
 
+/* clip statt hidden: sonst schiebt ein angetipptes Feld den Bogen samt Ueberhang nach oben */
+.layer { overflow: hidden; overflow: clip; }
+
 /* ---- Nachtuhr ---- */
 .night { position: absolute; inset: 0; z-index: 28; background: #000; display: grid; place-items: center; color: #8a7550; text-align: center; }
 .night-time { font-size: clamp(4.5rem, 30vw, 12.5rem); line-height: 1; letter-spacing: -.03em; font-weight: 600; font-variant-numeric: tabular-nums; } .night-line { font-size: 1.5rem; padding: var(--s3) var(--s4); }

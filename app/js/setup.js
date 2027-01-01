@@ -7,7 +7,7 @@ import { hashCode } from './core.js';
 import { createRpc, createSync, probe, errorMessage } from './sync.js';
 import { askConfirm, isConfirmOpen } from './confirm.js';
 import { initSettingsUi, renderSettingsUi } from './settingsui.js';
-import { getMe, initNotifyUi, renderNotifyUi, refreshPush, stopPush } from './notify.js';
+import { getFrom, getDevice, initNotifyUi, renderNotifyUi, refreshPush, stopPush } from './notify.js';
 
 const $ = (id) => document.getElementById(id);
 const LABEL = { ok: 'Verbunden', syncing: 'Gleicht ab', offline: 'Offline', error: 'Fehler', denied: 'Zugang abgelehnt', local: 'Nur lokal', demo: 'Demo' };
@@ -44,7 +44,7 @@ async function startEngine(creds, first) {
   stopCalendar();
   const hash = await hashCode(creds.code);
   const rpc = createRpc(creds, (url, init) => fetch(url, init));
-  const e = createSync({ store, rpc, from: getMe, storage: syncStorageFor(hash), clock, onStatus: showStatus, onOffset: saveClockOffset });
+  const e = createSync({ store, rpc, from: getFrom, device: getDevice, storage: syncStorageFor(hash), clock, onStatus: showStatus, onOffset: saveClockOffset });
   engine = e;
   lastInfo = e.info();
   if (first) e.enqueueAllLocal();
