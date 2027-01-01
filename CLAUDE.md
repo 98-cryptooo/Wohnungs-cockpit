@@ -21,7 +21,7 @@ Persönliche Angaben (Namen, Ort, Konten, Absprachen) stehen in `CLAUDE.local.md
 ## Backend: Supabase-Projekt "Haushalt"
 - Tabellen `hh_households`, `hh_items`, `hh_calendars`, `hh_rate` sind für anon gesperrt (RLS ohne Policies, revoke).
 - Tabellen `hh_push_subs`, `hh_config`, `hh_notify` (Benachrichtigungen, seit 3.12) ebenso gesperrt.
-- Zugriff nur über RPC `hh_pull`, `hh_push`, `hh_push_from` (mit Absender rik, melina oder shared, nutzt das Cockpit) und `hh_now` mit dem Haushaltscode. Erlaubte Listen: shop, recipes, tasks, cats, inbox-rik, inbox-melina.
+- Zugriff nur über RPC `hh_pull`, `hh_push`, `hh_push_from` (mit Absender rik, melina oder shared und Geräte-Kennung, nutzt das Cockpit) und `hh_now` mit dem Haushaltscode. Erlaubte Listen: shop, recipes, tasks, cats, inbox-rik, inbox-melina.
 - Abgleich pro Eintrag, Zeitstempel `ts`, die neuere Änderung gewinnt, Löschmarken statt Löschen.
 - Edge Function `calendar` (verify_jwt aus, prüft selbst den Haushaltscode): POST `{code, days}` liefert die Termine der abonnierten Kalender mit Wiederholungen. Quelle in `supabase/functions/calendar`.
 - Haushaltscode und Kalender-Links nie ins Repo schreiben. Der Code wird einmal auf dem Gerät eingegeben (Maske oder `#join`-Link) und liegt nur in dessen localStorage. Vorlage für lokale Werte: `.env.example`.

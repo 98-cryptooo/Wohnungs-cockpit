@@ -1,7 +1,7 @@
 // Edge Function "notify" fuer das Wohnungs-Cockpit: Benachrichtigungen aufs Handy (Web Push).
 // verify_jwt aus, die Funktion prueft selbst:
 //   POST {action:'key', code}                         -> {key} oeffentlicher VAPID-Schluessel
-//   POST {action:'subscribe', code, who, sub}         -> {ok} Abo dieses Geraets speichern
+//   POST {action:'subscribe', code, who, device, sub} -> {ok} Abo dieses Geraets speichern (device = Zufalls-ID des Geraets)
 //   POST {action:'unsubscribe', code, endpoint}       -> {ok}
 //   POST {action:'test', code, endpoint}              -> {ok} Probe-Nachricht nur an dieses Geraet
 //   POST {action:'fanout', id}                        -> von hh_push_from ueber pg_net. Die Nummer zeigt auf
@@ -13,7 +13,7 @@ import { buildMessage, validSubscription } from "./message.js";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
-const SUBJECT = "https://98-cryptooo.github.io/wohnungs-cockpit/";
+const SUBJECT = "https://98-cryptooo.github.io/Wohnungs-cockpit/";
 const MAX_SUBS = 20;
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
@@ -64,12 +64,15 @@ async function send(s: Sub, payload: unknown) {
 
 async function fanout(id: number) {
   // Genau einmal: wer den Eintrag loescht, verschickt ihn
-  const { data: rows } = await db.from("hh_notify").delete().eq("id", id).select("household,sender,items");
+  const { data: rows } = await db.from("hh_notify").delete().eq("id", id).select("household,sender,device,items,created_at");
   const ev = rows && rows[0];
-  if (!ev) return json({ ok: true, sent: 0 });
-  let q = db.from("hh_push_subs").select("endpoint,p256dh,auth").eq("household", ev.household);
+  // Nur frische Eintraege: liegen gebliebene (pg_net-Fehler) werden nicht Stunden spaeter verschickt
+  if (!ev || Date.now() - Date.parse(ev.created_at) > 5 * 60 * 1000) return json({ ok: true, sent: 0 });
+  let q = db.from("hh_push_subs").select("endpoint,p256dh,auth,device").eq("household", ev.household);
   if (ev.sender !== "shared") q = q.neq("who", ev.sender);
-  const { data: subs } = await q;
+  const { data: found } = await q;
+  // Das Geraet, das eingetragen hat, bekommt nie die eigene Meldung
+  const subs = (found || []).filter((s: { device: string | null }) => !ev.device || s.device !== ev.device);
   if (!subs || !subs.length) return json({ ok: true, sent: 0 });
   // Rezeptnamen fuer den Essensplan nachschlagen
   const rids = [...new Set((ev.items as { l: string; rid?: string }[]).filter((x) => x.l === "meal" && x.rid).map((x) => x.rid!))];
@@ -102,11 +105,14 @@ Deno.serve(async (req) => {
     if (action === "subscribe") {
       const who = String(body.who || "");
       if (!["rik", "melina", "shared"].includes(who)) return json({ error: "bad who" }, 400);
+      // device fehlt nur bei App-Versionen vor 3.13, dann gilt allein "wer"
+      const device = body.device ? String(body.device) : null;
       const sub = validSubscription(body.sub);
+      if (device !== null && !/^[A-Za-z0-9_-]{8,64}$/.test(device)) return json({ error: "bad device" }, 400);
       if (!sub) return json({ error: "bad subscription" }, 400);
       const { count } = await db.from("hh_push_subs").select("endpoint", { count: "exact", head: true }).eq("household", code).neq("endpoint", sub.endpoint);
       if ((count || 0) >= MAX_SUBS) return json({ error: "too many" }, 400);
-      const { error } = await db.from("hh_push_subs").upsert({ endpoint: sub.endpoint, household: code, who, p256dh: sub.p256dh, auth: sub.auth }, { onConflict: "endpoint" });
+      const { error } = await db.from("hh_push_subs").upsert({ endpoint: sub.endpoint, household: code, who, device, p256dh: sub.p256dh, auth: sub.auth }, { onConflict: "endpoint" });
       if (error) return json({ error: "db" }, 500);
       return json({ ok: true });
     }
